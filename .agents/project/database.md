@@ -25,3 +25,30 @@
 
 - 多表写入使用 `this.prisma.$transaction(...)`。**判据**：同一请求内对 **≥2 张表**有写操作，或写之前需先读并据此决定写什么（先查后判 / 条件更新 / 计数与写入耦合）时，必须包事务；**单表单条写入不需要**。
 - ⚠️ 这条规范**无强制手段**，且与现状脱节——不要把邻近代码的写法当作正确示范。现状数据与复核方式记在 `AGENTS.md` 的「已知缺陷与待确认」，本文件只管判据。
+
+### 事务内重试必须经保存点（别裸捕获唯一冲突）
+
+PostgreSQL 里**一条语句失败就把整个事务推进 aborted 态**，其后任何语句都只返回
+`25P02 current transaction is aborted, commands ignored until end of transaction block`；
+而 Prisma 的交互式事务**不会**自动回滚到保存点。于是「`catch` 住 P2002 再 `continue`」
+这种重试不但必然失败，还会用 `25P02` 盖掉真因（P2002）—— 排查时只看到一个与业务无关的
+连接层错误，真正的唯一冲突被吞掉了。
+
+要在事务内重试，必须自己划保存点，并在捕获后回滚到它：
+
+```ts
+await tx.$executeRawUnsafe('SAVEPOINT sp');
+try {
+  return await write();
+} catch (error) {
+  if (isP2002(error)) {
+    await tx.$executeRawUnsafe('ROLLBACK TO SAVEPOINT sp'); // 清除 aborted 态
+    return null; // 交给调用方重试
+  }
+  throw error;
+}
+```
+
+唯一实现是 `InquiriesService.writeInSavepoint`（询价单编号撞唯一约束时的重试）。
+**事务外**的 P2002 捕获（`createFavorite`、`createWechatCustomer`）**不**需要保存点——
+事务已整体回滚，重新查询即可。

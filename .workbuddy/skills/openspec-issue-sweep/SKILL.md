@@ -35,6 +35,24 @@ agent_created: true
 2. 全部归档后 `openspec validate --specs` 必须全过。
 3. 迁移类任务：数据库变更**必须用户显式确认**才应用（硬规则）；手写迁移 + `prisma migrate deploy`，应用前后各跑一次只读核查 SQL。
 
+### 4. 实现先行落地时的对账变更（规格追实现）
+
+线上故障常常"代码先修、规格后补"。这类变更的净新增物只有 delta：
+
+1. `openspec new change <name>` → 四件套。**用 `openspec instructions <artifact> --change <name>` 读回硬性要求**
+   （proposal 的 Capabilities 一节是 proposal ↔ specs 的契约；design 与 tasks 都阻塞在它后面）。
+2. `tasks.md` 如实写「实现已先行落地 + 已验证」并勾选、附验证数字；「实施记录」里说明**哪些动作在提案之前
+   就做了**、哪些偏离了原定范围（例如顺带修好的可达性问题）。
+3. `MODIFIED` 里**可以顺手订正 Scenario 的 WHEN**，但 **Scenario 名必须保持不变**——改名会被校验器当成新增
+   Scenario。前提已不可达的场景必须改掉（如"两个请求都会读到同一个最大值"在"先加锁再读取"下不成立），
+   否则就是留一处会腐烂的断言。
+4. `archive -y`：**若任务清单最后一段是"归档前核查"这类由归档自身完成的任务，会报
+   `N incomplete task(s)` 警告并继续**——预期之内，归档后逐条补齐并追加「归档记录」。
+5. 归档后核对「主规格 = delta」，别只看 exit code：
+   `awk '/^### Requirement: <名>/,/^### Requirement: <下一条>/' openspec/specs/<capability>/spec.md` 取块，
+   与 delta 的该块 `diff`（先 `sed 's/[[:space:]]*$//' | grep -v '^$'` 归一化）。
+6. 归档含目录移动 → 本工作区有「`git rm` 会清空所在目录」的前科，**先整目录备份 `openspec/` 到仓库外**。
+
 ## 高频坑（全部实证过，勿再踩）
 
 - **改关键文件（schema.prisma 等）禁止用 node 脚本 replace**：空白符不匹配会**静默失败**，且 `prisma generate` 照常成功、编译靠旧 client 通过——错误延迟暴露。用 Edit 工具，改完 `grep` 验证再 `prisma generate` + tsc。
