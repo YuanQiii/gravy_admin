@@ -13,7 +13,6 @@ on:
       - 'README.md'
       - '.agents/**'
       - 'docs/**'
-      - 'wayfinder/**'
       - 'scripts/check-docs.mjs'
       - 'package.json'
   push:
@@ -25,7 +24,6 @@ on:
       - 'README.md'
       - '.agents/**'
       - 'docs/**'
-      - 'wayfinder/**'
       - 'scripts/check-docs.mjs'
       - 'package.json'
   workflow_dispatch:

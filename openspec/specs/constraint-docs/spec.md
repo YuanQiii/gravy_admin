@@ -75,7 +75,7 @@
 
 ### Requirement: 文档自检的覆盖范围与检查项
 
-仓库 SHALL 提供一个零依赖的文档自检命令 `pnpm docs:check`，检查四类会静默腐烂的问题：① 相对链接可达（按被检文件自身目录解析，而非仓库根）；② 文档中提到的命令真实存在（与 `package.json` 的 scripts 及包级 `bin` 对齐，且区分命令与散文短语）；③ 无指向根文件的 `§` 章节号指针；④ 语料目录不含 `README.md` 索引。检查范围 SHALL 覆盖：根文件 + 语料目录（递归）+ 仓库内任何目录级 `AGENTS.md` + `docs/`、`docs/experience/`、`wayfinder/`。
+仓库 SHALL 提供一个零依赖的文档自检命令 `pnpm docs:check`，检查四类会静默腐烂的问题：① 相对链接可达（按被检文件自身目录解析，而非仓库根）；② 文档中提到的命令真实存在（与 `package.json` 的 scripts 及包级 `bin` 对齐，且区分命令与散文短语）；③ 无指向根文件的 `§` 章节号指针；④ 语料目录不含 `README.md` 索引。检查范围 SHALL 覆盖：根文件 + 语料目录（递归）+ 仓库内任何目录级 `AGENTS.md` + `docs/`、`docs/experience/`。
 
 #### Scenario: 死链被拦截
 

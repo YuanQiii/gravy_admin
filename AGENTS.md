@@ -30,7 +30,6 @@ GVRAY 后端为 Monorepo 双应用 + 共享内核：NestJS 11 + TypeScript，Pri
 | [.agents/project/](.agents/project/) | 面向 agent 的规范摘要（**唯一语料目录**，路由表见下方「按需阅读与同步更新」） | 按下方路由表取用，不要全量读取 |
 | [docs/adr/](docs/adr/) | 架构决策记录，命名 `NNNN-kebab-title.md` | 改架构、数据模型、认证或部署前，先确认不推翻既有决策 |
 | [docs/](docs/) | 人类向文档根层：响应格式、配置、部署、项目结构（`.agents/project/` 只存摘要，详细版在这里）——**含 `experience/` 子层**：经验库，`pitfalls/` 踩坑 + `patterns/` 工程模式（曾名 `hermes/`） | 需要比摘要更细的说明时；复现异常、新开接口或架构改动前 |
-| [wayfinder/](wayfinder/) | 在役专题地图：`map.md` 的目标 / 已定基线 / 禁止重开项 + `tickets/` 待办 | 接手正在推进的专题前，先接上进度 |
 | [openspec/](openspec/) | 行为规格与变更流水线：`specs/` 是已定稿规格，`changes/` 是在途变更（`archive/` 为已归档）；由 `openspec` CLI 管理，**不要手工建目录** | 改行为契约前先读 `specs/`；提案 / 落地 / 归档走 `openspec` CLI |
 
 ## 开发硬规则
@@ -145,15 +144,15 @@ pnpm docker:up          # 启动生产 compose
 2. 按顶部「按需阅读与同步更新」表判断本次改动要不要动文档，要动就改完。
 3. 文档改动与代码放在同一个提交里。
 
-### 文档规模红线（2026-09-22 实测）
+### 文档规模红线（2026-09-23 实测）
 
 AI 会话的上下文是有限资源——"文档写得越多越好"在这类体系里是错的。以下四条是**配额**，超线即触发下沉或去重，不靠"感觉挺多了"来判断：
 
-| 红线 | 上限 | 2026-09-22 实测（文档收敛后） |
+| 红线 | 上限 | 2026-09-23 实测 |
 | --- | --- | --- |
-| 常读核心总量（本文件 + `CONTEXT.md` + `.agents/project/` + `docs/experience/` + `README.md` + 各包级 `AGENTS.md`） | **≤ 1200 行** | 1071 行 |
+| 常读核心总量（本文件 + `CONTEXT.md` + `.agents/project/` + `docs/experience/` + `README.md` + 各包级 `AGENTS.md`） | **≤ 1200 行** | 1099 行 |
 | 单篇语料（`.agents/project/*.md`） | **≤ 100 行** | 最大 90（`dto-swagger.md`） |
-| 根文件（本文件） | **≤ 200 行** | 197 行 |
+| 根文件（本文件） | **≤ 200 行** | 200 行（**已顶到上限，零余量**） |
 | 包级 `AGENTS.md` | **20–80 行** | 33 / 23 / 23 行（admin / mall / core） |
 | 经验库单篇（`docs/experience/*/README.md`） | **≤ 60 行**（超则按主题拆） | 最大 53（`pitfalls/`） |
 
@@ -197,3 +196,5 @@ AI 会话的上下文是有限资源——"文档写得越多越好"在这类体
    复核：用 Grep 统计 `\$transaction\(`（glob `*.ts`，排除 `test/`）与各 Service 内 `prisma.<model>.create|update|delete|upsert` 的调用点数，两者量级差异即为缺口。
 6. **`QueryInquiryDto.status` 无枚举白名单**：询价列表的 `status` 过滤只有 `@IsString()`（`packages/domain/src/inquiry/inquiries/dto/query-inquiry.dto.ts`），传任意字符串静默返回空列表；而同一份 DTO 的 `sortBy` 是硬校验（`@SortWhitelist`，白名单外 400），两种口径并存。全仓 Query 层用 `@IsEnum` 的只有 users / menu 两处，brand / filter / equipment / catalog / customer 五个与它同形 —— 故**当前不改**（不泄露数据、不损坏状态；加 `@IsIn` 属新增约束，按本仓规矩要动规格）。不要顺手收紧。
    复核：该 DTO 内 `status` 只见 `@IsString()`；对照 `apps/admin/src/modules/system/users/dto/query-user.dto.ts` 的 `@IsEnum`。
+7. **mall 的 `touchSessionByJti` 是死代码（接线 / 降级为仅统计 / 删除，三选一未定）**：`apps/mall/src/modules/customer-auth/customer-token.service.ts:63` 定义了它，但 **mall 侧零调用点**（admin 侧有对照实现与调用：`apps/admin/src/modules/auth/token.service.ts:83` 定义、`apps/admin/src/core/interceptors/session-heartbeat.interceptor.ts:33` 调用）。在**无状态 access token** 前提下 `lastActiveAt` 无法用于强制下线，只能作观测指标——故"要不要为客户会话活性买单"属**业务决策**，尚未拍板。**不要顺手删**（删它要动 `@gvray/core` 的 `SessionStore` 接缝与测试）；也不得借此把 access token 改成有状态——那是 [ADR 0019](docs/adr/0019-retire-wayfinder-in-favour-of-openspec.md) 的禁止重开项。
+   复核：`grep -rn "touchSessionByJti" apps/ packages/ --include=*.ts` → mall 侧只见定义（`customer-token.service.ts:63`）、admin 侧见定义 + 拦截器调用；mall 内**无**调用点。

@@ -70,13 +70,15 @@
 >
 > 价格聚合（`subtotal = quantity × unitPrice`、`totalAmount = Σ subtotal`）已由变更 `derive-inquiry-price-aggregates` 落实为服务端派生，入参不再接受金额 —— 决策 5 的"聚合归 admin"从职责约定变成了代码事实。
 
-> **补充决定（2026-09-23，wayfinder T01/T02 收口）**：决策 1 定了"客户可提交/取消"，但没定这两条流转的**审计人与时间戳**语义。核查发现代码已落地却有两处不准，现补定：
+> **补充决定（2026-09-23，mall 自助闭环专题收口；该专题的地图已于同日退役，见 [ADR 0019](0019-retire-wayfinder-in-favour-of-openspec.md)）**：决策 1 定了"客户可提交/取消"，但没定这两条流转的**审计人与时间戳**语义。核查发现代码已落地却有两处不准，现补定：
 >
 > 1. **客户路径显式写 `updatedById = null`**。该字段的语义是"最后一次改动的**后台 `User`**"，而客户路径根本没有后台操作人。此前 `transitionForCustomer` 省略该键（`undefined`），而 `buildStatusPatch` 的判据正是 `updatedById !== undefined` → 键被丢弃 → Prisma 保持原值，于是客户 `submit`/`cancel` 之后 `updatedById` 仍指向上一个后台操作人，留下**一处语义错误的审计人**（比 null 更差：它不是"未知"，而是"指向一个无关的人"）。现改为显式传 `null`，与 `createForCustomer` 写 `createdById: null` 同一口径 —— **B2C 自助域不写后台审计人**（admin 的 `customers` 模块亦持同一口径）。
 >
 > 2. **不新增 `cancelledBy` 列**（已否决方案 + 触发条件）。"区分客户取消与运营取消"目前只能从 `updatedById` 是否为 `null` 间接推断（该字段不出现在任何响应 DTO 里）。加列的收益 —— 按取消来源统计、取消争议追溯 —— 只在运营提出对应诉求时才兑现，属为假想需求付迁移成本。**触发条件：运营需要按取消来源统计，或需要追溯某一笔取消是谁发起的 —— 此时加 `cancelledBy` 枚举列（`customer | admin | system`）。**
 >
 > 3. **`cancelled` 保留 `submittedAt`**。先提交后取消的单据同时具备 `submittedAt` 与 `cancelledAt`，这是刻意的：时间戳记录的是**事件历史**，不是当前状态的镜像。`submittedAt` 承载"客户确实提交过、我们没报价就黄了"这条线索，对 RFQ 线索撮合是最有价值的流失信号，取消时清空它只是把信息抹掉。相应地，`inquiry.constant.ts` 里「状态与时间戳必须一致」的旧表述已改准为「一次流转只写目标状态那一个时间戳，且不得让时间戳与状态矛盾」（即 `submitted` 不得带 `cancelledAt`、`cancelled` 不得带 `quotedAt`；反向并存合法）。
+>
+> 这三条补充决定的**权威来源是本 ADR**（上文即完整内容）。它们最初是在那个专题的工单里定案的，工单随地图退役；[ADR 0019](0019-retire-wayfinder-in-favour-of-openspec.md) 记录了退役决策与遗产去向。
 
 ## 备选方案（已否决）
 

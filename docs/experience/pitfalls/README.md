@@ -28,7 +28,7 @@
 
 ## 4. 重构与收敛（改代码前读）
 
-- **删死代码前先 grep 归零**。`grep -rn "\.methodName(" apps/ packages/` 确认调用方归零，而非凭"名字很像"判断；删除后再 grep 一次，并保留同族现役 API 避免误删。`touchSession` / `heartbeat` / `paginateWithResponse` 曾看似在用，实为零调用。
+- **删死代码 / 判"空壳"前先 grep 且读内容，别用表面特征下结论**。`grep -rn "\.methodName(" apps/ packages/` 确认调用方归零，而非凭"名字很像"判断；删除后再 grep 一次，并保留同族现役 API 避免误删。`touchSession` / `heartbeat` / `paginateWithResponse` 曾看似在用，实为零调用。**判"目录空壳 / 文件无引用"同理**：曾据"每个子目录下只有一个 README"把 `docs/experience/` 判为空壳——实为 30 条踩坑 + 7 条模式，**本仓多处刻意用少量长文件承载内容**（见 [experience/README.md](../README.md)「这个规模不该拆成一坑一文件」），文件数在此是误导性指标；目录级删除前另用两判据核实：**是否在途工作、能否重建**。先例：`wayfinder/` 当时有 open ticket 且被 `docs:check` 覆盖 → **先收口归档**（逐条写 Resolution + 置 `closed`），收口后它不再"在途"，删除才是正当收尾（[ADR 0019](../../adr/0019-retire-wayfinder-in-favour-of-openspec.md)）——**"先收口"与"然后删除"是两步，不是二选一**；`.archify/` 零引用但 `*.json` 是手写图定义 → 只删自动生成的 `*.visual-check.*`。
 - **分清"管理面"与"执行面"**。"建模了却永不生效"的抽象要拆开看：`DataScopeService` 的分配 / 查询方法真实在用，但其强制执行方法（`getUserDataScope` / `buildDataScopeQuery`）grep 为零调用、且业务表无 `departmentId` 可过滤——属自包含死代码，直接删除而非标注保留，并在 `CONTEXT.md` 声明"记录型元数据、未接入查询"为显式边界。
 - **同一语义的键 / 常量多处字面量必然分叉**。`'auth:sessions:'` 曾各写一处；提取单一常量后，以「业务代码中裸字面量仅存常量定义一处」为验收。
 - **筛选逻辑不要双重维护**。Prisma `where` 与 raw SQL `conditions` 各自维护同一筛选（尤其 keyword），改一处漏一处。收敛为单一来源纯函数（`buildWeightedConditions`），列表与 count 共享，单测断言参数化与注入安全。

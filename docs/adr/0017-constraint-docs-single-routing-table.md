@@ -74,6 +74,8 @@
 
 ## 参考
 
+> **后续（2026-09-23）**：本 ADR 决策 3 登记的知识位置从 6 处减为 **5 处**——[ADR 0019](0019-retire-wayfinder-in-favour-of-openspec.md) 退役了 `wayfinder/`，专题规划归口 openspec。决策 3 的其余四类（`CONTEXT.md` / `.agents/project/` / `docs/adr/` / `docs/`）不变。
+
 - `scripts/check-docs.mjs`（自检实现，含 CONFIG 常量）
 - `AGENTS.md` →「知识位置」「按需阅读与同步更新」「验证与收尾」
 - `CONTEXT.md` →「Documentation layers」

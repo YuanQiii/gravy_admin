@@ -34,7 +34,7 @@ apps 的 tsconfig paths 把 `@gvray/*` 指向 `packages/*/src`，包源码与 ap
 - `scripts/`：db-bootstrap 薄 CLI、docker-build / docker-deploy 等工程脚本。
 - `docker/`：`entrypoint.sh`、nginx 配置、部署与构建脚本。
 - `openspec/`：行为规格（`specs/`）与变更流水线（`changes/`）。
-- `docs/`：人向文档，含 `adr/`（决策记录）与经验库、以及 `wayfinder/`（在役专题）。
+- `docs/`：人向文档，含 `adr/`（决策记录）与 `experience/`（经验库）。
 - `.agents/project/`：agent 按需语料，路由表见 [AGENTS.md](../AGENTS.md)。
 
 > mall 路由的旧→新映射是一次性 BREAKING 发布说明，已随迁移报告收敛进 [ADR 0010 的补充说明](adr/0010-monorepo-dual-app-shared-kernel.md)。

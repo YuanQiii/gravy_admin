@@ -13,4 +13,6 @@ AGENTS.md     @gvray
 # 决策记录与经验库
 docs/adr/         @gvray
 docs/experience/  @gvray
-hermes/           @gvray
+
+# 行为契约（专题规划归口 openspec，见 ADR 0019）
+openspec/specs/   @gvray

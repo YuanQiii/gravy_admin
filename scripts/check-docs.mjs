@@ -13,7 +13,7 @@
 // **Coverage** = the root file + the corpus directories **recursively** + **`CONFIG.extraDirs`** (recursively) + every
 // directory-level `AGENTS.md` in the repo. All four were measured holes: a dead link in `docs/guides/<sub>/x.md`, a `§`
 // pointer in `packages/*/AGENTS.md`, a corpus living somewhere unexpected, and human docs outside the corpus (this
-// repo's `docs/` and `wayfinder/`) — each used to print "All passed". Depth and file count are capped, and hitting a cap says so.
+// repo's `docs/`) — each used to print "All passed". Depth and file count are capped, and hitting a cap says so.
 //
 // `extraDirs` is deliberately **not** folded into `CORPUS_CANDIDATES`: a corpus dir is subject to "must not hold an
 // index" (`docs/README.md` is a legitimate index), and adding a second corpus candidate would itself be a finding.
@@ -68,7 +68,7 @@ const CONFIG = {
    *  Note the `forbidCorpusIndex` rule applies to `corpusDirs` **only** — an index inside an extra dir is legitimate
    *  (`docs/README.md` is exactly that). Keeping `extraDirs` separate from `CORPUS_CANDIDATES` is deliberate: adding
    *  `docs/guides` there would claim a **second corpus**, which is itself a finding. */
-  extraDirs: ['docs', 'wayfinder'],
+  extraDirs: ['docs'],
   /** Command source: 'auto' picks automatically by the manifest files present in the repo (several may combine).
    *  Pinning one source **skips** the others entirely, and a skipped source produces no finding at all — it is a
    *  configuration choice, not a claim about the repo. Conflating that with "unreadable" once made a repo report

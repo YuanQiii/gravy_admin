@@ -87,7 +87,6 @@ prisma/                 # Schema + migrations + seed (single ownership, shared b
 docs/                   # Project documentation (adr/ decision records, experience/ library)
 .agents/project/        # Agent on-demand corpus (routing table in AGENTS.md)
 openspec/               # Behaviour specs and change pipeline
-wayfinder/              # Active topic maps and tickets
 docker/                 # Docker deployment config
 ```
 
@@ -143,7 +142,6 @@ Typical NestJS starters only give you a skeleton — the parts an enterprise pro
 | [docs/](docs/README.md) | Index of human-facing docs: deployment how-to, config reference, API response format, project structure, ADRs, experience library |
 | [CONTEXT.md](CONTEXT.md) | Glossary: Customer / User boundaries, Equipment / Filter, Inquiry state machine, documentation layers |
 | [openspec/](openspec/) | Behaviour specs (`specs/`) and the change pipeline (`changes/`) |
-| [wayfinder/](wayfinder/) | Active topic maps: goals, settled baselines, items not to be reopened |
 | [.agents/project/](.agents/project/) | On-demand corpus for AI assistants (routing table in `AGENTS.md`) |
 
 ## 🌐 Companion Frontend

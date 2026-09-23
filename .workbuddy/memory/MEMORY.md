@@ -5,20 +5,32 @@
 
 ## 流水线与文档体系
 
-- **openspec：无在途变更**（2026-09-23 归档 `randomize-inquiry-no-suffix`）。**archive 41 个；`specs/` 10 目录 / 13 规格**。终验：`validate --specs` 13 passed · `docs:check` 44 文件 passed。⚠️ **归档 ≠ 生产生效**，代码是否落地需另核。
+- **openspec：无在途变更**（2026-09-23 末次归档 `retire-wayfinder`，即 ADR 0019 的落地；此前为 `randomize-inquiry-no-suffix`）。**archive 43 个；`specs/` 10 目录 / 13 规格**。终验：`validate --specs` 13 passed · `docs:check` **39** 文件 passed。⚠️ **归档 ≠ 生产生效**，代码是否落地需另核。
 - 流水线手册＝项目级 skill `.workbuddy/skills/openspec-issue-sweep/`（含 `references/archive-playbook.md`）。**项目级 skill 无法经 Skill 工具加载，直接 `Read` SKILL.md。**
 - 归档坑：① `validate --strict` 要求 MODIFIED 承载原 Requirement 的**全部** Scenario → 纠正文档里的错误主张用 **REMOVED + ADDED**（换新名），别就地改写；② 同一 Requirement 被多个未归档变更改写时，**后归档者要把 delta 重放到合并后的主规格上**；`archive -y` 每次只报第一个冲突，循环修到成功。
 - **三层载体**：`AGENTS.md`（自动加载入口，≤200 行）> `.agents/project/`（**唯一**语料目录，9 篇纯规范，单篇 ≤100 行）> 源码 / Swagger（冲突以源码为准）。根 `CLAUDE.md` 仅一行 `@AGENTS.md`，禁止复制内容。
 - **单一所有者**：状态＝`AGENTS.md`「已知缺陷与待确认」· 术语＝`CONTEXT.md`（不记状态与实现细节）· 决策＝`docs/adr/` · 行为契约＝`openspec/specs/` · 路由表＝`AGENTS.md` 那一张表（`docs/README.md` 是 Diátaxis 索引，另一个轴）。语料不得复述根文件规则；**改根文件规则时 grep 语料是否也写着同一句**。
-- **wayfinder**（`wayfinder/map.md`）：mall 自助闭环的**在役专题地图**（Destination = 六处缺口定案）。**T01（CANCELLED 状态机）/ T02（客户提交·取消端点契约）已于 2026-09-23 closed**，T03/T04 仍 open。关单动作＝ticket 写 Resolution + `status: closed`，map 的「Decisions so far」追加一行，被定案的条目从「Not yet specified」**移出**（别留着过期条目）。
-- ⚠️ **ticket/ADR 可能"前提已过期"**：T01/T02 都写着待定，而代码早已落地（ADR 0014 日期 2026-09-10 早于地图）。接手 wayfinder ticket 前先 grep 代码核对其前提，别照着问题清单从头设计。
+- 🚫 **wayfinder 机制已于 2026-09-23 退役并删除**（`wayfinder/` 5 个文件已删，全文在 git 历史 `9e8fe74`）。**专题规划的唯一机制是 openspec**：契约落 `openspec/specs/`、在途走 `openspec/changes/`、归档 `changes/archive/`。决策与**禁止重开项**（无状态 AT / 非 mall 端修复）见 `docs/adr/0019-retire-wayfinder-in-favour-of-openspec.md`。**不得再建同类"第二张地图"。**
+- ⚠️ **wayfinder 四个 ticket 的前提全部过期**（不只 T01/T02）：T03 三问（埋点位、收藏校验码、列表是否过滤失效 filter）均已被代码回答；T04 四问中三问已落地（受信代理由 `packages/core/src/core/client-ip.resolver.ts` **只认 `req.ip`** 承担）。**教训：ticket/ADR 里的"待定"先 grep 代码核对**，本仓连续 4 个 ticket 都是"代码跑在前面、清单滞后"。
+  - 其中一条定案还**与 map 的预设相反**：失效 filter 不被过滤，而是**保留 + 派生 `filterAvailable` 供前端置灰**（"不静默丢失"，见 `customer-activity.service.ts:166-169`/`:285-288`）。
+- ⚠️ **`AGENTS.md` 已顶到 200 行上限、零余量**（2026-09-23 实测）。**再往根文件加内容前必须先做 ADR 0017 已预告的下沉**（「已知缺陷与待确认」整节 → 语料篇），否则违反 `constraint-docs` 规格。规模红线表已更新：常读核心 **1099 行**（≤1200）。
+- ⚠️ `.github/CODEOWNERS` 的 `hermes/` 死规则**已删**，并新增 `openspec/specs/  @gvray`。**`wayfinder/` 未在 CODEOWNERS 内**（spec 只要求 AGENTS.md / .agents/ / docs/adr/ / docs/experience/）→ 删它不触发评审。
+- ✅ **admin 的 IP 伪造面已修**（2026-09-23）：`apps/admin/src/modules/auth/auth.service.ts` 原私有 `getClientIp` 无条件按 `x-forwarded-for → x-real-ip → x-client-ip → x-cluster-client-ip` 取头且用于登录 IP 记录 → 已删除该实现与悬空接口 `RequestWithHeaders`，改用 core 的 `clientIpResolver`。该文件 eslint 903 → **885** error。
 - 根文件里标 **⚠️ 未机器强制** 的规则 4 条：自增 `id` 不外露、权限码不硬编码、`core → domain` 无守卫、`$transaction` 判据。
 - `pnpm docs:check`（零依赖）查四类：相对链接可达 / 文档提到的命令真实存在 / 无指向根文件的 `§` / 语料目录无 `README.md`。**改名或移动目录后必须重算相对链接深度**（扩围曾一次抓到 13 条死链）。覆盖缺口：`openspec/` 与 `.workbuddy/` 不在检查范围内。
 - **本仓 markdown 不受 formatter 管辖** → 不要擅自格式化 md。**`file:///` 式绝对路径是反复出现的缺陷形态**，见到就改。
 
 ## 仓库事实校正
 
-- 🚨 **`JWT_SECRET` 生产与开发未分离（2026-09-22 实测，高危未修）**：根 / admin / mall 三处 `.env.production` 与各自 `.env.development` **相同**（`POSTGRES_PASSWORD` 已分离）；另有 9 个 `.env.*` 已入库；远端 public ⇒ 生产 token 可伪造。**只删文件不够（git 历史在），必须轮换密钥。**
+- 🚨 **凭据泄露面（2026-09-23 目录审计实测复核，高危未修）**：
+  - **远端确为公开**：`gvray/gvray-admin` 与 `YuanQiii/gravy_admin` 无鉴权 `curl` 均 **HTTP 200**（此前只是推断，现已实测）。
+  - `JWT_SECRET` 四处（根/admin/mall 的 `.env.production` 与各自 `.env.development`）**完全相同**，指纹 sha256 前 12 位 `c16ffb94169a`；**长度仅 15、去重字符 11、字符集 `[a-z0-9-]`** → 人工输入风格，非随机密钥。只删文件不够（历史已随公开仓库分发），**必须轮换**。
+  - ⚠️ 纠正旧表述"`POSTGRES_PASSWORD` 已分离"——**分离 ≠ 安全**：`.env.production` 三处实测 `sha256 = 5e884898da28` 即明文 **`password`**；`.env.development` / `.env.test` 实测 `sha256 = e3b0c44298fc` 即**空值**。且 `docker-compose.yml` 用 `${POSTGRES_PASSWORD:-password}` 兜底 → 忘配也照样起容器。
+  - 次生：`apps/mall/.env.production` 与 admin 的 `DATABASE_URL` **完全一致**（同库 `gvray_admin` + 同 `postgres` 超管账号）→ 违反最小权限。
+  - `.dockerignore` **只排除 `.env` 与 `.env.*.local`**，未排除已入库的 `.env.{development,production,test}`；`Dockerfile:33` / `Dockerfile.mall:29` 的 `COPY . .` 会带进构建上下文与层缓存（runner 是白名单 COPY，**当前不进最终镜像**，但只差一次改动）。
+- 🚨 **`pnpm openspec:sync-skills -- --prune` 会删除手写资产**（2026-09-23 读源码发现，未触发）：`scripts/sync-openspec-skills.ts` 按 **`openspec-` 前缀**判定 stale，而手写的 `.workbuddy/skills/openspec-issue-sweep/`（含 `references/archive-playbook.md`）只存在于目标侧、源 `.trae/skills/` 里没有 → 不加 `--prune` 每次都会把它误报为 "stale 并建议删除"，加了就 `rmSync` 整个目录。修法：改用**显式白名单**（不是前缀匹配）。**在修好前不要跑 `--prune`。**
+- **16.6 MB / 168,823 行业务数据 dump 已入库**：`prisma/scripts/migrate_af_eqm_to_gvray.sql`（六表全量 pg_dump：brands/catalogs/filter_types/filters/equipment/equipment_filters）。`.dockerignore` 已排除 `prisma/scripts`，**git 侧没有** → 公开仓库下业务数据可见 + 历史体积不可回收。
+- **Node 版本三处不一致**：`Dockerfile` / `Dockerfile.mall` 的 `ARG NODE_VERSION=20`、CI workflow 的 `node-version: 22`、**无 `.nvmrc`**、`package.json` 无 `engines`。审计报告（只读）见 `reports/dir-structure-audit-20260923.md`（`reports/` 已 gitignore）。
 - **级联是 DB 级的**：schema 未声明 `relationMode`（Prisma 默认 `foreignKeys`），`0_init/migration.sql` 建有真实 `FOREIGN KEY`。
 
 ## git / 凭据 / 换行 / 门禁（动 git 前先读）
@@ -32,7 +44,7 @@
 - ⚠️ **`eslint --stdin` 做基线对比必须真的把内容管进去**（漏了会读空输入、**静默返回 0**，得出"两边都是 0"的假结论）。
 - **换行判定只用 `git ls-files --eol`**（索引 `i/lf`，工作区 19 个 `w/crlf`）→ Windows 上 `prettier --check` 报「全文件不合规」是**假阳性**，CI 看不到。不要用 `git cat-file -p :path` 判断。
 - **本机环境坑**：`pnpm` 在 Git-Bash 崩 → `node "C:/nvm4w/nodejs/node_modules/corepack/dist/pnpm.js" <args>`；**没有 `find`**（用 shell 通配）；`sort -u` 会调到 `sort.exe`（用 `awk "!seen[$0]++"`）；`/tmp` 不可靠 → 用 `$TEMP`；`node_modules` 里可能已有同版本 formatter；**kill `npm ci` 会毁掉半个 `node_modules`**（安装残缺 ≠ 仓库缺陷）。
-- **`openapi/` 是 gitignored 生成物** → 不进提交、`git diff` 看不到；导出须**显式指定地址**（`--admin http://127.0.0.1:3002 --mall http://127.0.0.1:3001`）——**3000 端口常被 mall 占用**，用默认参数会把 **mall 的契约写进 `admin.json`**。核对 `curl --noproxy '*' <port>/api-json` 的 `info.title`。起两个应用时 `nest start` 必须放进**不结束的后台任务**（`... & ... & wait`）；`curl` 到 127.0.0.1 要 `--noproxy '*'`，node 的 `fetch` 不走代理。
+- **`openapi/` 是 gitignored 生成物** → 不进提交、`git diff` 看不到；导出须**显式指定地址**（`--admin http://127.0.0.1:3002 --mall http://127.0.0.1:3001`）——**3000 端口常被 mall 占用**，用默认参数会把 **mall 的契约写进 `admin.json`**。核对 `curl --noproxy '*' <port>/api-json` 的 `info.title`。起两个应用时 `nest start` 必须放进**不结束的后台任务**（`... & ... & wait`）；`curl` 到 127.0.0.1 要 `--noproxy '*'`，node 的 `fetch` 不走代理。**导出基线（2026-09-23 实测）：admin 123 路径 / 126 schema、mall 28 路径 / 19 schema**（title 分别为「GVRAY Admin 企业级后台管理系统」/「GVRAY Mall API」）—— 下次导出拿这两个数与 title 做回归。前端联调切片见 `openapi/inquiry-frontend.md`（与产物同生命周期，不入库）。
 
 ## 经验（"教训型"知识）该放哪 —— 先分流，再谈位置
 
@@ -49,6 +61,8 @@
 
 **形态先于位置**：同一内容可落在文档 / skill / 测试 / 注释 / 配置，**选错形态的代价大于选错位置**（1102 行的 `ai-engineering-playbook.md` 本该是 skill，已删，可取回 `git show 56b0d0d:docs/ai-engineering-playbook.md`）。判据：只对「下一个项目/会话」有用 → skill；只对本仓当前形态有用 → 文档；能机器检查 → 配置/测试。**坑清单必须能"退休"**（被机制取代就删，记一行"已由 X 取代"）。
 ⚠️ **用 `head` 截断搜索结果后不得下"不存在"的结论**——曾据此误报 `docs/ai-*.md` 零 inbound link。
+⚠️ **别用"文件数"判断目录空不空**（2026-09-23 误判 `docs/experience/` 为空壳）：本仓多处刻意用**少量长文件**承载内容（`docs/experience/` 3 个文件 = 30 条踩坑 + 7 条模式；`README:35` 明写"这个规模不该拆成一坑一文件"；`.agents/project/` 9 篇 ≤100 行）→ **文件数在本仓是误导性指标**。判"空 / 没用 / 零引用"前必须读内容或 grep 核实。
+**判定"某目录/文件能不能删"用三判据**（比直觉可靠）：**① 有没有人引用（grep 全仓，含 scripts/CI/package.json/specs）② 是不是在途工作 ③ 能不能重建**。先例：`wayfinder/`（T03/T04 open + spec 强制 `docs:check` 覆盖 → 不可删，收口后应归档而非删）· `.archify/`（零引用但 5 个 `.json` 是手写图定义、不可重建 → 只删 `*.visual-check.*`）· `.claude/`（两个空目录 → 可删，但根 `CLAUDE.md` 是另一文件要留）· `docs/experience/`（受 3 条 spec 约束 → 不可删）。
 
 ## 业务领域（回答业务问题的基准）
 

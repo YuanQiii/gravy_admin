@@ -87,7 +87,6 @@ prisma/                 # Schema + 迁移 + Seed（单一所有权，两个应�
 docs/                   # 项目文档（adr/ 决策记录、experience/ 经验库）
 .agents/project/        # agent 按需语料（路由表见 AGENTS.md）
 openspec/               # 行为规格与变更流水线
-wayfinder/              # 在役专题地图与工单
 docker/                 # Docker 部署配置
 ```
 
@@ -143,7 +142,6 @@ docker/                 # Docker 部署配置
 | [docs/](docs/README.md) | 人向文档索引：部署 how-to、配置参考、响应格式、项目结构、ADR、经验库 |
 | [领域术语表](CONTEXT.md) | Customer / User 边界、Equipment / Filter、Inquiry 状态机、文档层术语 |
 | [行为规格与变更流水线](openspec/) | 已定稿规格在 `specs/`，在途变更在 `changes/` |
-| [在役专题地图](wayfinder/) | 正在推进的专题、已定基线、禁止重开项 |
 | [.agents/project/](.agents/project/) | AI 助手的按需语料（路由表在 `AGENTS.md`） |
 
 ## 🌐 配套前端
