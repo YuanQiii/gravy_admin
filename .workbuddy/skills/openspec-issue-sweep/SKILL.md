@@ -14,6 +14,20 @@ agent_created: true
 - 变更四件套在 `openspec/changes/<name>/`：`proposal.md`、`design.md`、`tasks.md`、`specs/<capability>/spec.md`（delta）。capability 名必须是 `openspec/specs/` 下已有目录名（或新引入 kebab-case）。
 - 台账在 `.workbuddy/memory/2026-09-16-mall-issue-sweep.md`（17 项状态 + 串行约束表）——动任何变更前先读它。
 
+## openspec 技能文件的来源与更新（`.trae/` 已删除）
+
+本仓的 7 个 `openspec-*` skill（explore / propose / apply / update / sync / archive / verify）**只存在于 `.workbuddy/skills/`，这里是唯一副本**。openspec CLI 没有 `workbuddy` target（`dist/core/config.js` 的 `AI_TOOLS` 里只有 `trae→.trae`、`codebuddy→.codebuddy`），所以升级 CLI 后要**在仓库外再生、再覆盖回来**：
+
+```bash
+mkdir -p "$TEMP/oss" && cd "$TEMP/oss" && openspec init --tools trae --no-animation
+# 产出 .trae/skills/openspec-*（7 个）→ 覆盖到 <repo>/.workbuddy/skills/
+```
+
+- **别在仓库根跑 `openspec init`**——它会写 `openspec/config.yaml`。
+- `openspec update` 对本仓已无作用：tool 靠**目录存在性**探测，报 `No configured tools found`。
+- `openspec-issue-sweep`（本 skill）是**手写**的，不在再生产物里，覆盖时不要动它。
+- 历史：`.trae/` 曾是镜像源，由 `scripts/sync-openspec-skills.ts` 同步到此处；该脚本按 `openspec-` 前缀判 stale，`-- --prune` 会**误删本 skill**。目录与脚本已于 2026-09-23 整体删除，"两份副本漂移"的风险随之消失。
+
 ## 流程
 
 ### 1. 规划（每项一个变更）
