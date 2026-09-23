@@ -36,7 +36,10 @@
 ## git / 凭据 / 换行 / 门禁（动 git 前先读）
 
 - 🚨 **本工作区的 `git rm` 会清空该文件所在的整个目录**（受控探针复现三次，曾三次清空 `docs/`）→ 一律 `rm <file>` + `git add -A <dir>`；恢复用 `git checkout -- <dir>`（未提交改动会丢）。同源问题：`git switch -c` 会造"未出生分支"。**批量文件操作先小步验证再全量执行。**
-- 推送目标＝`YuanQiii/gravy_admin`（拼写 **gravy**，凭据对它全权限）；上游 `gvray/gvray-admin` 本机只读（push 一律 403）。**无 SSH key** → 只能 HTTPS。
+- 推送目标＝`YuanQiii/gravy_admin`（拼写 **gravy**，凭据对它全权限）；上游 `gvray/gvray-admin` 本机只读（push 一律 403）。**无 SSH key** → 只能 HTTPS。⚠️ **`main` 无上游跟踪**（`@{upstream}` 不存在）→ 推送要 `git push -u origin main` 或显式写目标。
+- 🛠 **拆提交后必须"逐提交"验证门禁，不能只看 HEAD**：多笔提交若把「新增文件」与「引用它的文件」分到不同笔，中间那些笔的树会死链（本仓 `AGENTS.md` / ADR / 经验库互相链接，`docs:check` 会红）。判据是**链接依赖**：新增 ADR 要与其全部引用同笔。验证技法：
+  `for c in <sha...>; do d="$TEMP/gvray-$c"; rm -rf "$d"; mkdir -p "$d"; git archive "$c" | tar -x -C "$d"; (cd "$d" && node scripts/check-docs.mjs | tail -1); rm -rf "$d"; done` → 每笔都应 `All passed`。
+- **本仓提交粒度**：按关注点分笔（历史即 `chore` / `docs(scope)` / `feat(x)!` / `fix(scope)`），**不把安全修复与机制变更揉在一笔**。提交信息用中文，`type(scope): 描述` 只保留英文术语；body 写「为什么 + 复测数字」。
 - **代理：不信环境变量，先实测**（4780 / 3390 失效，**7897 一直可用**）→ 显式 `git -c http.proxy=http://127.0.0.1:7897 <cmd>` / `curl -x http://127.0.0.1:7897`。git 经代理**偶尔**握手失败或断连，**重试一两次即成功**，别改 remote / TLS。
 - **CI 已跑通**：`ci.yml`（typecheck×4 + test + lint-ratchet）+ `docs-check.yml`（**必须独立成文**，否则 `ci.yml` 的 `paths: ["**","!**.md"]` 会把文档检查一起跳过）。
 - **棘轮两条判据**：① **改动集**——push 时取合并提交 `^1..merge`，无 merge 且文件数 >50 退回 `sha^1..sha`（用 `event.before..sha` 会把积压提交整批计入，首跑必红）；② **判据**——**逐文件**对比基线：fmt 只卡「基线合规→现在不合规」+ 新文件，lint 只卡 error 数上升；比较前一律 `tr -d '\r'`。
