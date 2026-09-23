@@ -22,6 +22,14 @@ agent_created: true
 2. 写四件套；`tasks.md` 用 `- [ ]` 数字编号分组。
 3. **先建串行约束表**：列出哪些变更改同一文件的同一段代码、哪些 MODIFIED 同一个 Requirement，排定顺序写入台账。这是后续归档不炸的前提。
 4. `openspec validate <name> --strict` 必须通过。
+5. **`## Purpose` 不属于 delta**：delta 只按 Requirement 匹配。要改 Purpose 就**直接编辑主规格**
+   `openspec/specs/<capability>/spec.md`（artifacts 指令明确要求如此），并在 tasks 里留痕——
+   否则后来者会以为 delta 带过去了。
+6. **`MODIFIED` 还是 `REMOVED + ADDED`？** 判据是"Requirement 身份是否改变 + 原 Scenario 是否全部依然成立"：
+   - 身份不变、场景全成立，只错了一处枚举 / 数值 / 措辞 → `MODIFIED`，整块承载**全部** Scenario。
+   - 身份不变但**有场景的前提已不可达**（机制被替换、断言反过来）→ `REMOVED` 原名 + `ADDED` 新名，
+     让不可达的场景自然淘汰。硬用 `MODIFIED` 会留下一处"名字与断言相反"的场景。
+   - 同一次变更里 `REMOVED` + `ADDED` 可以并存（已实证）。
 
 ### 2. 实施（严格串行）
 
@@ -56,6 +64,12 @@ agent_created: true
 ## 高频坑（全部实证过，勿再踩）
 
 - **改关键文件（schema.prisma 等）禁止用 node 脚本 replace**：空白符不匹配会**静默失败**，且 `prisma generate` 照常成功、编译靠旧 client 通过——错误延迟暴露。用 Edit 工具，改完 `grep` 验证再 `prisma generate` + tsc。
+- **但大块 delta（几十行 / 十余个 Scenario）同样别手抄**：从主规格**整块提取 + 锚点命中数断言 + 单点替换**，
+  用脚本生成（Python 读 `newline=''` 保留原换行）；断言"锚点恰好命中 1 次"才写盘，不符即报错退出。
+  这与上一条不矛盾：禁的是**锚点靠猜**的全文替换（失败是静默的），而"取块 + 计数断言"失败会显式报错。
+  实测：66 行 / 11 个 Scenario 的 `MODIFIED` 一次生成即过 `validate --strict`，无需人工比对场景数。
+- **归档前整目录备份 `openspec/` 到仓库外**（本工作区有 `git rm` 清空所在目录的前科）。归档后核对三件事：
+  ① `validate --specs` 全过；② 主规格与 delta 的 Requirement 块归一化后 `diff` 为空；③ 被 `REMOVED` 的旧 Requirement 在主规格里计数为 0。
 - **node 脚本改模块 DI 注册同样会静默失败**（锚点猜错），错误在 e2e 启动期才爆（`Nest can't resolve`）。模块结构类编辑用 Read + Write/Edit。
 - **勾选任务时 sed 模式要含加粗标记**：tasks.md 里 `1.2 **归档前**核对…` 的 `**` 会让裸 sed 不匹配而静默漏勾。用 node 按行前缀匹配或 Edit。
 - 原始 SQL 里 Prisma 列名是 **camelCase 带双引号**（未做 snake_case 映射）：写 `"unitPrice"` 不是 `unit_price`；表名看 `@@map`。
