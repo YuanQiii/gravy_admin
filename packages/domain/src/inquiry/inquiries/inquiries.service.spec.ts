@@ -540,6 +540,43 @@ describe('InquiriesService 客户状态流转', () => {
       service.submitForCustomer('cust-A', 'inq-other'),
     ).rejects.toThrow(NotFoundException);
   });
+
+  it('客户流转的条件写带 updatedById: null（B2C 自助无后台审计人）', async () => {
+    // 自带一个强类型代理，而不是给 `makeFlowPrisma` 加返回值：本用例要断言的是
+    // 「键存在且为 null」这个**显式性**，需要一个能按类型取到 patch 的口子。
+    const patches: Record<string, unknown>[] = [];
+    const prisma = {
+      inquiry: {
+        findFirst: jest.fn(() => ({
+          inquiryId: 'inq-001',
+          inquiryNo: 'INQ202609-000001',
+          status: 'draft',
+          deletedAt: null,
+        })),
+        updateMany: jest.fn((args: { data: Record<string, unknown> }) => {
+          patches.push(args.data);
+          return { count: 1 };
+        }),
+        findUnique: jest.fn(() => ({
+          inquiryId: 'inq-001',
+          inquiryNo: 'INQ202609-000001',
+          status: 'submitted',
+          submittedAt: new Date('2026-09-23T00:00:00Z'),
+          cancelledAt: null,
+        })),
+      },
+    };
+    const service = buildService(prisma);
+
+    await service.submitForCustomer('cust-A', 'inq-001');
+    await service.cancelForCustomer('cust-A', 'inq-001');
+
+    expect(patches).toHaveLength(2);
+    // 必须是"键存在且值为 null"：省略该键会让 Prisma 保持不变，于是客户操作之后
+    // `updatedById` 还指向上一个后台 User —— 这正是本次修掉的缺陷形态。
+    expect(patches[0]).toHaveProperty('updatedById', null);
+    expect(patches[1]).toHaveProperty('updatedById', null);
+  });
 });
 
 describe('InquiriesService 详情投影（Inquiry response projection 接缝）', () => {

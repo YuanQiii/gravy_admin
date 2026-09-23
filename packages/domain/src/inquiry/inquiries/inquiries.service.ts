@@ -539,12 +539,19 @@ export class InquiriesService extends BaseService {
       throw new ConflictException('INQUIRY_INVALID_STATUS_TRANSITION');
     }
 
-    // 执行交给接缝：以刚读到的状态为前置条件 —— 并发失效更新不会写入任何字段
+    // 执行交给接缝：以刚读到的状态为前置条件 —— 并发失效更新不会写入任何字段。
+    //
+    // `updatedById: null` 是**显式**写的，不是可以省略的：该字段语义是"最后一次改动的
+    // 后台 `User`"，而客户路径根本没有后台操作人。省略这个键（`undefined`）会让
+    // `buildStatusPatch` 不并入它、Prisma 因而不改动该列 —— 于是客户 `submit`/`cancel`
+    // 之后 `updatedById` 仍指向上一个后台操作人，留下一处**语义错误的审计人**。
+    // 口径与 `createForCustomer` 的 `createdById: null` 一致：B2C 自助无后台审计人。
     return this.applyStatusTransition(this.prisma, {
       inquiryId,
       expectedStatus: existing.status,
       newStatus,
       now: new Date(),
+      updatedById: null,
       scope: { customerId },
     });
   }

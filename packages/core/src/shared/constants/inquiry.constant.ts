@@ -52,7 +52,13 @@ export function isValidStatusTransition(from: string, to: string): boolean {
 }
 
 /**
- * 状态 → 时间戳字段的唯一映射（**不变量：状态与时间戳必须一致**）。
+ * 状态 → 时间戳字段的唯一映射。
+ *
+ * **不变量（准确表述）**：一次流转只写"目标状态的那一个"时间戳，且不得让时间戳与状态
+ * 矛盾 —— `submitted` 不得带 `cancelledAt`、`cancelled` 不得带 `quotedAt`。
+ * 反过来**是合法的**：先提交后取消的单据同时保留 `submittedAt` 与 `cancelledAt`。
+ * 时间戳记录的是**事件历史**（客户确实提交过、我们没报价就黄了），不是当前状态的镜像，
+ * 因此取消**不清空** `submittedAt`（2026-09-23 定案，见 ADR 0014 补充决定）。
  *
  * - `submitted` → `submittedAt = now`
  * - `quoted`    → `quotedAt = now`，并在给了 `expiresAt` 时一并写入
@@ -61,6 +67,8 @@ export function isValidStatusTransition(from: string, to: string): boolean {
  *
  * `expiresAt` 只在 `quoted` 且传了值时才写（不传表示"不改动"，而不是"清空"）；
  * `updatedById` 只在**非 undefined** 时并入（`null` 是合法值，表示清空操作人）。
+ * 客户侧流转（`InquiriesService.transitionForCustomer`）传的正是 `null` —— 该字段
+ * 指后台 `User`，客户路径没有后台操作人；调用方必须显式传，靠"省略"会保持陈旧值。
  *
  * **不要把它内联回调用方**：状态与时间戳分家正是本仓曾经的缺陷形态
  * （并发 submit × cancel 可写出 `status = submitted ∧ cancelledAt ≠ null`）。

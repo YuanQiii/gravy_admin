@@ -19,11 +19,13 @@ mall 自助域的业务循环语义全部定案，产出可直接落地修复的
 
 ## Decisions so far
 
-（index：每个 closed ticket 一行，含名称链接 + 一行要点。当前为空，随 ticket 逐个关闭追加）
+（index：每个 closed ticket 一行，含名称链接 + 一行要点。）
+
+- [T01 · 询价 CANCELLED 状态机语义](tickets/t01-inquiry-cancelled-state-machine.md)：`draft|submitted → cancelled`（`quoted`/`expired` 不可取消，`cancelled` 终态、不可重开）；客户与后台**共用同一执行接缝**，并发以条件写为准；**客户路径显式写 `updatedById = null`**（B2C 自助无后台审计人），不新增 `cancelledBy` 列（触发条件见 ticket 内 Resolution / ADR 0014 补充决定）；`cancelled` 保留 `submittedAt`。
+
+- [T02 · 询价客户提交/取消端点契约](tickets/t02-inquiry-customer-submit-cancel-contract.md)：`POST /inquiries/:id/submit` + `POST /inquiries/:id/cancel` 两个**动词端点**（不用客户侧 `PATCH status`）；非本人/已软删 404；重复流转与取消已报价单据一律 409 且不写任何字段；无请求体，故无入参 DTO。
 
 ## Not yet specified
-
-- 后台侧对客户取消的**感知**：客户 CANCELLED 后，后台询价列表/详情是否需区分取消来源（客户 vs 运营），是否需运营审批后取消（超出"客户自助"边界，待 ticket 01 触及后可细化或排除）。
 
 - 浏览历史与收藏列表在 filter 被软删后的**二次确认兜底**：查询侧是否过滤已删/停用 filter（防历史/收藏列表出现失效条目），未经 ticket 03 定案。
 
