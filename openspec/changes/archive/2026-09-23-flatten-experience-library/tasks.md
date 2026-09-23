@@ -24,19 +24,23 @@
   - `reports/dir-structure-audit-20260923.md`、`tmp/文档体系重构方案.md` → **不改**（两者均 gitignored 快照 / 草稿，不进仓库）
 - [x] 4.2 `node scripts/check-docs.mjs`（即 `pnpm docs:check`）→ `All passed`，验证：退出码 0 → **通过**（40 文件 All passed；移动过程中它先报出 `AGENTS.md` 两处死链，确认了该门禁是本次有效的验收入口）
 - [x] 4.3 `openspec validate flatten-experience-library --strict` 通过，验证：MODIFIED 块携带了原 Requirement 的全部 Scenario（少一条即报错）→ **通过**（`Change 'flatten-experience-library' is valid`）
-- [ ] 4.4 提交：本次为「结构 + 契约」单一关注点，全部改动同笔（文档路径移动与引用它的文档存在状态依赖，分笔会让中间树出现死链），验证：对该笔执行 `git archive <sha> | tar -x` 后在其中跑 `check-docs.mjs` 仍 All passed —— **暂停**，见文末「阻塞」
+- [x] 4.4 提交：本次为「结构 + 契约」单一关注点，全部改动同笔（文档路径移动与引用它的文档存在状态依赖，分笔会让中间树出现死链），验证：对该笔执行 `git archive <sha> | tar -x` 后在其中跑 `check-docs.mjs` 仍 All passed → **通过**。实际落三笔（先于本变更存在的两个关注点必须先清，见下节）：`a6c8d42` 退役 `.archify`（12 文件 / +1 −73863）· **`96d42e7` 本变更**（11 文件 / +154 −24，含两处重命名 R074 / R081，附带 `flatten-experience-library` 变更目录）· `851f210` memory 笔记。三笔各自 `git archive` 出来的树里 `check-docs.mjs` **均为 All passed**，中间树无死链。
 
 ## 5. 归档
 
-- [ ] 5.1 `openspec archive flatten-experience-library`，验证：`openspec/specs/constraint-docs/spec.md` 的措辞已同步为平铺形态，`openspec list` 无该变更
+- [x] 5.1 `openspec archive flatten-experience-library`，验证：`openspec/specs/constraint-docs/spec.md` 的措辞已同步为平铺形态，`openspec list` 无该变更 → **通过**。归档落点 `openspec/changes/archive/2026-09-23-flatten-experience-library/`；主规格该 Requirement 已改为平铺措辞，且**原 2 条 Scenario 完整保留** + 新增「遍历经验层只见平铺文件」（若 MODIFIED 未载全原 Scenario，归档会把它们丢掉）；`openspec list` → No active changes；`openspec validate --specs` → **13 passed**；`node scripts/check-docs.mjs` → **All passed**。
+
 
 ---
 
-## 阻塞（4.4）
+## 提交顺序（原为阻塞，已解决）
 
-工作区里先于本变更存在两笔未提交的关注点，且它们与本变更**落在同一批文件上**（`AGENTS.md`、`docs/experience/README.md`、原 `pitfalls/README.md`）：
+工作区里先于本变更存在两笔未提交的关注点，且与本变更**落在同一批文件上**（`AGENTS.md`、`docs/experience/README.md`、原 `pitfalls/README.md`）：
 
-1. `.archify` 退役（10 个删除 + `.gitignore` + 原 `pitfalls/README.md` 里的陈述修正）—— 已暂存，可直接成笔；
+1. `.archify` 退役（10 个删除 + `.gitignore` + 原 `pitfalls/README.md` 里的陈述修正）—— 已暂存；
 2. 经验库条目约定上移 / 格式放宽 —— 未暂存，且其所在文件已被本次移动改写。
 
-因此 4.4 要求的「单一关注点同笔」在**先提交第 1 笔**之前无法达成（索引里 `docs/experience/pitfalls/README.md` 还停在旧路径）。提交顺序需用户定夺：建议 ① `.archify` 退役成笔 → ② 经验库「结构平铺 + 条目约定」合为一笔（同一库的同一次整理，硬拆会让中间树自相矛盾）→ ③ 归档。
+因此「单一关注点同笔」在**先提交第 1 笔**之前无法达成（索引里 `docs/experience/pitfalls/README.md` 还停在旧路径）。解决方式：先落 `.archify` 退役（`a6c8d42`），再落本变更（`96d42e7`，把"结构平铺"与其文件内的"条目约定"合为一笔 —— 同一库的同一次整理，硬拆会让中间树自相矛盾），最后 memory 笔记（`851f210`）。
+
+**注**：本文件的 4.4 勾选发生在 `96d42e7` 之后，故这一行改动会随归档步一起入库。
+
