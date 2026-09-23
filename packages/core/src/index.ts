@@ -140,8 +140,9 @@ export {
   buildStatusPatch,
   isInquiryExpired,
   INQUIRY_NO_PREFIX,
-  INQUIRY_NO_FORMAT,
-  INQUIRY_NO_SEQ_LENGTH,
+  INQUIRY_NO_SUFFIX_LENGTH,
+  INQUIRY_NO_SUFFIX_MIN,
+  INQUIRY_NO_SUFFIX_MAX,
 } from './shared/constants/inquiry.constant';
 export {
   EQUIPMENT_ENGINE_ENERGY,

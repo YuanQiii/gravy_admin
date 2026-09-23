@@ -195,3 +195,5 @@ AI 会话的上下文是有限资源——"文档写得越多越好"在这类体
    复核：`remove()` 方法体内 `invalidate` 命中 0 次。
 5. **`$transaction` 规范与实际脱节**（判据见 [database.md](.agents/project/database.md)）：全仓 `$transaction(` 调用点仅 **18 处 / 10 个文件**，其中 admin 业务代码仅 4 处（`modules/auth/auth.service.ts` 1 处、`modules/addresses/addresses.service.ts` 3 处）。
    复核：用 Grep 统计 `\$transaction\(`（glob `*.ts`，排除 `test/`）与各 Service 内 `prisma.<model>.create|update|delete|upsert` 的调用点数，两者量级差异即为缺口。
+6. **`QueryInquiryDto.status` 无枚举白名单**：询价列表的 `status` 过滤只有 `@IsString()`（`packages/domain/src/inquiry/inquiries/dto/query-inquiry.dto.ts`），传任意字符串静默返回空列表；而同一份 DTO 的 `sortBy` 是硬校验（`@SortWhitelist`，白名单外 400），两种口径并存。全仓 Query 层用 `@IsEnum` 的只有 users / menu 两处，brand / filter / equipment / catalog / customer 五个与它同形 —— 故**当前不改**（不泄露数据、不损坏状态；加 `@IsIn` 属新增约束，按本仓规矩要动规格）。不要顺手收紧。
+   复核：该 DTO 内 `status` 只见 `@IsString()`；对照 `apps/admin/src/modules/system/users/dto/query-user.dto.ts` 的 `@IsEnum`。

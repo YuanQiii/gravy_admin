@@ -1,12 +1,12 @@
 ## Purpose
 
-提供询价单（RFQ）域的数据模型与业务行为契约：客户或后台管理员发起询价单，附带滤清器明细行，支持状态流转（draft → submitted → quoted → expired）与编号自动生成，供销售/客服团队跟进报价。
+提供询价单（RFQ）域的数据模型与业务行为契约：客户或后台管理员发起询价单，附带滤清器明细行，支持状态流转（`draft → submitted → quoted → expired`，以及 `draft`/`submitted → cancelled`；`expired` 与 `cancelled` 均为终态）与编号自动生成，供销售/客服团队跟进报价。
 
 ## Requirements
 
 ### Requirement: 询价单创建
 
-系统 SHALL 提供 `Inquiry` 的创建接口，字段包含：`inquiryNo`（应用层生成，唯一）、`title`（非空）、`description`、`status`（默认 `"draft"`，常量值：draft/submitted/quoted/expired）、`customerId`（可空，引用 Customer）、`customerName`/`customerEmail`/`customerPhone`（联系人快照，可空）、`totalAmount`（numeric(12,2)，可空）、`createdById`（后台管理员，引用 User.userId）、`submittedAt`/`quotedAt`/`expiresAt`（时间戳，可空）、`shippingAddressId`（可空，引用 CustomerAddress，语义为**溯源引用**）、收货地址快照字段 `shippingReceiver`/`shippingPhone`/`shippingProvince`/`shippingCity`/`shippingDistrict`/`shippingDetailAddress`/`shippingZipCode`（均可空）。`customerId` 与 `createdById` 均可空，以支持"匿名询价"与"管理员代客下单"两种边界场景。
+系统 SHALL 提供 `Inquiry` 的创建接口，字段包含：`inquiryNo`（应用层生成，唯一）、`title`（非空）、`description`、`status`（默认 `"draft"`，常量值：draft/submitted/quoted/expired/cancelled）、`customerId`（可空，引用 Customer）、`customerName`/`customerEmail`/`customerPhone`（联系人快照，可空）、`totalAmount`（numeric(12,2)，可空）、`createdById`（后台管理员，引用 User.userId）、`submittedAt`/`quotedAt`/`expiresAt`（时间戳，可空）、`shippingAddressId`（可空，引用 CustomerAddress，语义为**溯源引用**）、收货地址快照字段 `shippingReceiver`/`shippingPhone`/`shippingProvince`/`shippingCity`/`shippingDistrict`/`shippingDetailAddress`/`shippingZipCode`（均可空）。`customerId` 与 `createdById` 均可空，以支持"匿名询价"与"管理员代客下单"两种边界场景。
 
 当创建请求提供 `shippingAddressId` 时，系统 SHALL 在同一事务内读取该地址并把其内容写入上述快照字段；快照一经写入 SHALL 保持不可变——后续对地址的修改或删除 SHALL NOT 改变已创建询价单的快照值。询价单查询响应 SHALL 返回地址快照字段。
 
@@ -89,31 +89,6 @@
 
 - **WHEN** 后台管理员创建询价单，提供的 `shippingAddressId` 对应记录已被软删（`deletedAt` 非空）
 - **THEN** 系统返回 400 `INVALID_SHIPPING_ADDRESS`，不创建询价单
-
-### Requirement: 询价单编号生成
-
-系统 SHALL 在事务内通过单一编号生成模块生成询价单编号，格式为 `INQ{YYYYMM}-{6位序号}`（如 `INQ202608-000001`），序号按月递增，从 1 开始。序号 SHALL 以 6 位零填充；同一月份内，当月最大序号 SHALL 以数值方式（`parseInt(inquiryNo.split('-')[1], 10)`）从 `inquiryNo` 中以 `INQ{YYYYMM}-` 为前缀的记录中推导，禁止依赖固定尾段长度截断。生成逻辑 SHALL 在事务内获取编号级 advisory 锁、查询当月最大序号 + 1、捕获唯一约束冲突时重试，最多重试 3 次。`inquiryNo` SHALL 全局唯一。单月序号上限为 999999。
-
-#### Scenario: 首单编号
-
-- **WHEN** 2026 年 8 月系统收到首张询价单
-- **THEN** 系统生成编号 `INQ202608-000001`
-
-#### Scenario: 并发冲突重试
-
-- **WHEN** 两个请求同时尝试创建询价单，均查询到当月最大序号为 5
-- **THEN** 第一个请求成功创建 `INQ202608-000006`，第二个请求因唯一约束冲突重试，查询到新最大序号 6，生成 `INQ202608-000007`
-
-#### Scenario: 重试耗尽
-
-- **WHEN** 编号生成重试 3 次仍冲突
-- **THEN** 系统返回 500 Internal Server Error，错误码 `INQUIRY_NO_GENERATION_FAILED`
-
-#### Scenario: 单月超 9999 单不溢出
-
-- **WHEN** 当月已存在 9999 张询价单，最大编号为 `INQ202608-009999`，系统收到第 10000 张询价单
-- **THEN** 系统正确推导当月最大序号为 9999（而非因字典序误判为较小值），生成第 10000 张编号 `INQ202608-010000`
-- **AND** 继续创建第 10001 张时生成 `INQ202608-010001`，不发生唯一约束冲突，不返回 500
 
 ### Requirement: 询价单明细行
 
@@ -365,3 +340,50 @@
 
 - **WHEN** 具备询价单查看权限的后台管理员请求 Admin `GET /inquiry/inquiries/:id`
 - **THEN** 响应同样携带该询价单的未软删除明细行，权限码与路由行为保持不变
+
+### Requirement: 询价单编号生成（随机后缀）
+
+系统 SHALL 通过单一编号生成模块生成询价单编号，格式为 `INQ{YYYYMM}-{6位后缀}`（如 `INQ202608-481920`）。前缀中的 `{YYYYMM}` SHALL 取生成时刻的 **UTC** 年月。
+
+后缀 SHALL 是**不透明的 6 位十进制随机值**，取值域为 `[000001, 999999]`（排除全零）。后缀 SHALL NOT 编码任何业务信息，SHALL NOT 可被推导出创建顺序或当月单量——**任何读取方都不得假设后缀大小与创建先后相关**，编号的先后关系 SHALL 只由 `createdAt` 表达。6 位零填充 SHALL 只约束编号的**格式**，SHALL NOT 被当作排序或比较正确性的前提。
+
+编号生成 SHALL NOT 依赖"当月已存在编号的最大值"来推导候选值（即不读库、不按当月编号加锁）。
+
+`inquiryNo` SHALL 全局唯一，唯一性 SHALL 由数据库唯一约束强制。当候选编号违反唯一约束时，生成 SHALL **重新生成**候选值并重试，最多 5 次；由于 PostgreSQL 中一条失败的语句会使整个事务进入 aborted 态（其后任何语句只返回 `25P02`），该重试 SHALL 在**保存点**之间进行，使失败的那一次尝试不污染事务。5 次仍冲突时 SHALL 返回 500 与错误码 `INQUIRY_NO_GENERATION_FAILED`。
+
+同一月份内的编号数量上限为 999999；达到上限后 SHALL 按重试耗尽处理，SHALL NOT 生成越出取值域的编号。
+
+#### Scenario: 首单编号不再从 1 开始
+
+- **WHEN** 2026 年 8 月系统收到首张询价单
+- **THEN** 系统生成以 `INQ202608-` 为前缀、后接 6 位十进制数字的编号
+- **AND** 该后缀 SHALL NOT 必然为 `000001`（首单后缀不可由"当月第几单"推出）
+
+#### Scenario: 编号后缀不体现创建顺序
+
+- **WHEN** 同一月份内连续创建 100 张询价单
+- **THEN** 100 个编号互不相同（唯一约束保证，冲突由重试消除）
+- **AND** 其数值后缀 SHALL NOT 构成递增序列，也不可由此推断任一单据的创建次序
+
+#### Scenario: 并发创建撞同一后缀时重试成功
+
+- **WHEN** 两个请求并发创建询价单，且两者的候选编号相同
+- **THEN** 先写入者成功，后写入者经保存点重试后拿到**不同**的编号并成功创建
+- **AND** 两者均不因唯一约束冲突返回 500
+
+#### Scenario: 重试耗尽
+
+- **WHEN** 编号生成连续 5 次候选值都违反唯一约束
+- **THEN** 系统返回 500 Internal Server Error，错误码 `INQUIRY_NO_GENERATION_FAILED`
+
+#### Scenario: 存量顺序号与新随机号共存
+
+- **WHEN** 当月既有历史顺序号（如 `INQ202609-000002`）又有新随机号，系统收到新建询价单的请求
+- **THEN** 系统照常生成新的随机后缀编号并创建成功
+- **AND** 不因存量编号的形态（位宽、是否数字）产生任何失败或返回值改变
+
+#### Scenario: 单月编号达到取值域上限
+
+- **WHEN** 当月已存在 999999 张询价单，取值域内已无可用后缀
+- **THEN** 系统按重试耗尽处理，返回 500 与 `INQUIRY_NO_GENERATION_FAILED`
+- **AND** SHALL NOT 生成后缀越出 `[000001, 999999]` 的编号

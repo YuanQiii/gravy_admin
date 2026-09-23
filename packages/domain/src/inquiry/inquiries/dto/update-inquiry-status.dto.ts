@@ -49,7 +49,7 @@ function QuotedRequiresExpiresAt() {
 
 export class UpdateInquiryStatusDto {
   @ApiProperty({
-    description: '询价单状态（draft/submitted/quoted/expired）',
+    description: '询价单状态',
     enum: INQUIRY_STATUS_VALUES,
     example: 'submitted',
   })

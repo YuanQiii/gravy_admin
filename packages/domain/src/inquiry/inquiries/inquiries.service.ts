@@ -1,3 +1,4 @@
+import { randomInt } from 'node:crypto';
 import {
   Injectable,
   NotFoundException,
@@ -8,7 +9,7 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { plainToInstance } from 'class-transformer';
 import { Prisma } from '@prisma/client';
-import { PrismaService, BaseService, SoftDeleteService, PaginationData, startOfDay, endOfDay, INQUIRY_STATUS, InquiryStatus, isValidStatusTransition, buildStatusPatch, isInquiryExpired, INQUIRY_NO_SEQ_LENGTH } from '@gvray/core';
+import { PrismaService, BaseService, SoftDeleteService, PaginationData, startOfDay, endOfDay, INQUIRY_STATUS, InquiryStatus, isValidStatusTransition, buildStatusPatch, isInquiryExpired, INQUIRY_NO_PREFIX, INQUIRY_NO_SUFFIX_LENGTH, INQUIRY_NO_SUFFIX_MIN, INQUIRY_NO_SUFFIX_MAX } from '@gvray/core';
 import { ACTIVE_FILTER_WHERE } from '../../equipment/filters/active-filter';
 
 
@@ -66,6 +67,18 @@ const SHIPPING_SNAPSHOT_SELECT = {
 
 /** 投影入参：Prisma 行（含或不含 `inquiryLines` 关联），纯结构类型。 */
 type InquiryProjectionRow = Record<string, unknown>;
+
+/**
+ * 编号写入的最大尝试次数（规格「询价单编号生成（随机后缀）」：捕获唯一约束冲突时重试，最多 5 次）。
+ *
+ * 取 5 而非 3：后缀是随机值，碰撞概率随当月单量线性上升（插入第 k 张时的单次碰撞率
+ * ≈ k/10⁶），重试是唯一的兜底。月单量 10⁴ 时单次撞率约 1%，3 次上限的耗尽概率约 1e-6、
+ * 5 次约 1e-12；多两次尝试的成本只是一次内存内的随机数重算。
+ */
+const INQUIRY_NO_MAX_ATTEMPTS = 5;
+
+/** 写入重试所用的保存点名（仅本文件两个写路径使用，不嵌套，故用固定名）。 */
+const INQUIRY_NO_SAVEPOINT = 'inquiry_no_attempt';
 
 @Injectable()
 export class InquiriesService extends BaseService {
@@ -149,35 +162,71 @@ export class InquiriesService extends BaseService {
   }
 
   /**
-   * 推导下一个询价单编号候选（**单次推导**，含 advisory lock）。
+   * 当月编号前缀：`{INQUIRY_NO_PREFIX}{YYYYMM}-`（UTC）。
    *
-   * 收拢此前在 `create` / `createForCustomer` 各写一份的三段逻辑：
-   * ① 数值比较取当月最大序号（`split('-')[1]` 转数值）——字典序在序号位数
-   *   变化时会把 `-9999` 误判为大于 `-10000`，派生出必然已存在的候选号；
-   * ② 等宽零填充（`INQUIRY_NO_SEQ_LENGTH = 6`），使字典序恒等于数值序；
-   * ③ `pg_advisory_xact_lock(hashtext(candidate))` 串行化同候选号的并发推导。
-   *
-   * P2002 重试**不**在这里：重试必须与业务写入同循环（候选号失败后要连着
-   * 重新推导再写入），放在本函数就得传回调，控制流反而更绕。两个调用方
-   * 各保留一个 3 行的循环，推导逻辑本身已单点。
+   * 两个写路径（admin `create` / 客户 `createForCustomer`）共用本方法——前缀的格式
+   * 真值只此一处，别再各写一份 `INQ${yyyy}${mm}-`。
    */
-  private async nextInquiryNo(
+  private buildInquiryNoPrefix(now: Date): string {
+    const yyyy = now.getUTCFullYear();
+    const mm = String(now.getUTCMonth() + 1).padStart(2, '0');
+    return `${INQUIRY_NO_PREFIX}${yyyy}${mm}-`;
+  }
+
+  /**
+   * 生成下一个询价单编号候选（**不透明随机后缀**，单次生成）。
+   *
+   * 后缀是随机值而非序号：唯一性由 `inquiryNo` 的唯一约束兜底，生成方**不读库、不加锁**。
+   * 因此这里既没有"当月最大序号"这个概念，也不存在任何反推顺序的入口——2026-09-22
+   * 那次 `25P02` 事故的现场（advisory 锁 + `regexp_replace/::int` 解析存量编号求最大值）
+   * 已随本实现整体退休，见 ADR 0018（`docs/adr/0018-inquiry-no-opaque-random-suffix.md`）。
+   *
+   * ⚠️ 碰撞处理**不在这里**：同后缀被占用时由调用方的重试循环捕获 P2002 处理，且必须
+   * 经保存点（`writeInSavepoint`）——别把重试收进本方法，它必须与业务写入同循环。
+   *
+   * 取值域 `[INQUIRY_NO_SUFFIX_MIN, INQUIRY_NO_SUFFIX_MAX]`，用 `randomInt` 的闭区间
+   * 取值（避开 `randomBytes % n` 的取模偏置）。碰撞规模边界见 `INQUIRY_NO_SUFFIX_LENGTH`。
+   */
+  private nextInquiryNo(prefix: string): string {
+    const suffix = randomInt(INQUIRY_NO_SUFFIX_MIN, INQUIRY_NO_SUFFIX_MAX + 1);
+    return `${prefix}${String(suffix).padStart(INQUIRY_NO_SUFFIX_LENGTH, '0')}`;
+  }
+
+  /**
+   * 在**保存点**内执行一次编号敏感的写入，使「捕获唯一约束冲突后重试」在
+   * PostgreSQL 上真正可行。
+   *
+   * 为什么必须用保存点：一条语句失败会把整个事务推进 aborted 态，其后任何语句都
+   * 只返回 `25P02 current transaction is aborted, commands ignored until end of
+   * transaction block`；而 Prisma 的交互式事务**不会**自动回滚到保存点。所以
+   * 「catch 住 P2002 再 continue」的重试不仅必然失败，还会用 25P02 盖掉真因
+   * （P2002）—— 排查时只能看到一个与业务无关的连接层错误。
+   * `ROLLBACK TO SAVEPOINT` 是清除 aborted 态的唯一手段。
+   *
+   * 只对事务内的写入成立；事务外的 P2002 捕获（如 `createFavorite`、
+   * `createWechatCustomer`）不需要保存点，因为事务已整体回滚。
+   *
+   * @returns 写入成功时返回其结果；唯一约束冲突时回滚保存点并返回 `null`，由调用方重试
+   */
+  private async writeInSavepoint<T>(
     tx: Prisma.TransactionClient,
-    prefix: string,
-  ): Promise<string> {
-    const last = await tx.inquiry.findFirst({
-      where: { inquiryNo: { startsWith: prefix } },
-      orderBy: { inquiryNo: 'desc' },
-    });
-    const lastSeq = last
-      ? parseInt(last.inquiryNo.split('-')[1] ?? '', 10) || 0
-      : 0;
-    const candidate = `${prefix}${String(lastSeq + 1).padStart(
-      INQUIRY_NO_SEQ_LENGTH,
-      '0',
-    )}`;
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${candidate}))`;
-    return candidate;
+    write: () => Promise<T>,
+  ): Promise<T | null> {
+    await tx.$executeRawUnsafe(`SAVEPOINT ${INQUIRY_NO_SAVEPOINT}`);
+    try {
+      return await write();
+    } catch (error) {
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2002'
+      ) {
+        await tx.$executeRawUnsafe(
+          `ROLLBACK TO SAVEPOINT ${INQUIRY_NO_SAVEPOINT}`,
+        );
+        return null;
+      }
+      throw error;
+    }
   }
 
   async create(
@@ -185,10 +234,7 @@ export class InquiriesService extends BaseService {
     createdById?: string,
   ): Promise<InquiryResponseDto> {
     return this.prisma.$transaction(async (tx) => {
-      const now = new Date();
-      const yyyy = now.getUTCFullYear();
-      const mm = String(now.getUTCMonth() + 1).padStart(2, '0');
-      const prefix = `INQ${yyyy}${mm}-`;
+      const prefix = this.buildInquiryNoPrefix(new Date());
       const { expiresAt, shippingAddressId, ...rest } = dto;
 
       // 收货地址快照：与主体同一事务内解析。地址不存在/已软删/不属于该客户 → 400
@@ -204,10 +250,10 @@ export class InquiriesService extends BaseService {
           )
         : null;
 
-      for (let attempt = 0; attempt < 3; attempt++) {
-        const candidate = await this.nextInquiryNo(tx, prefix);
-        try {
-          const inquiry = await tx.inquiry.create({
+      for (let attempt = 0; attempt < INQUIRY_NO_MAX_ATTEMPTS; attempt++) {
+        const candidate = this.nextInquiryNo(prefix);
+        const inquiry = await this.writeInSavepoint(tx, () =>
+          tx.inquiry.create({
             data: {
               ...rest,
               ...(shippingSnapshot ?? {}),
@@ -217,17 +263,10 @@ export class InquiriesService extends BaseService {
               createdById: createdById ?? null,
               ...(expiresAt ? { expiresAt: new Date(expiresAt) } : {}),
             },
-          });
+          }),
+        );
+        if (inquiry) {
           return this.projectInquiry(inquiry);
-        } catch (error) {
-          if (
-            error instanceof Prisma.PrismaClientKnownRequestError &&
-            error.code === 'P2002' &&
-            attempt < 2
-          ) {
-            continue;
-          }
-          throw error;
         }
       }
       throw new InternalServerErrorException('INQUIRY_NO_GENERATION_FAILED');
@@ -303,15 +342,12 @@ export class InquiriesService extends BaseService {
         throw new BadRequestException('INQUIRY_LINE_PRODUCT_NAME_REQUIRED');
       });
 
-      const now = new Date();
-      const yyyy = now.getUTCFullYear();
-      const mm = String(now.getUTCMonth() + 1).padStart(2, '0');
-      const prefix = `INQ${yyyy}${mm}-`;
+      const prefix = this.buildInquiryNoPrefix(new Date());
 
-      for (let attempt = 0; attempt < 3; attempt++) {
-        const candidate = await this.nextInquiryNo(tx, prefix);
-        try {
-          const inquiry = await tx.inquiry.create({
+      for (let attempt = 0; attempt < INQUIRY_NO_MAX_ATTEMPTS; attempt++) {
+        const candidate = this.nextInquiryNo(prefix);
+        const inquiry = await this.writeInSavepoint(tx, async () => {
+          const created = await tx.inquiry.create({
             data: {
               title: dto.title,
               description: dto.description ?? null,
@@ -332,7 +368,7 @@ export class InquiriesService extends BaseService {
             const resolved = resolvedLines[i];
             await tx.inquiryLine.create({
               data: {
-                inquiryId: inquiry.inquiryId,
+                inquiryId: created.inquiryId,
                 filterId: line.filterId ?? null,
                 productName: resolved.productName,
                 model: resolved.model,
@@ -347,18 +383,12 @@ export class InquiriesService extends BaseService {
 
           // 明细行在客户路径里也是"明细写"：合计必须随之重算（P3-6）。
           // 客户填的行无价格 → 派生结果为 null，与"未报价"口径一致。
-          await this.pricing.recomputeForInquiry(tx, inquiry.inquiryId);
+          await this.pricing.recomputeForInquiry(tx, created.inquiryId);
 
+          return created;
+        });
+        if (inquiry) {
           return this.projectInquiry(inquiry);
-        } catch (error) {
-          if (
-            error instanceof Prisma.PrismaClientKnownRequestError &&
-            error.code === 'P2002' &&
-            attempt < 2
-          ) {
-            continue;
-          }
-          throw error;
         }
       }
       throw new InternalServerErrorException('INQUIRY_NO_GENERATION_FAILED');
