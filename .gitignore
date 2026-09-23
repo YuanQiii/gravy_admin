@@ -153,6 +153,11 @@ prisma/backups/
 .ua/
 .arch-*.html
 
+# archify visual-check sidecars — auto-generated contact sheets, receipts and
+# light/dark screenshots that `archify visual-check` writes beside the artifact.
+# The authored *.json specs and rendered *.html next to them ARE tracked.
+.archify/*.visual-check.*
+
 # Generated OpenAPI contracts (pnpm openapi:export — pulled from running instances, not a source)
 openapi/
 
