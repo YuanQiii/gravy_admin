@@ -1,8 +1,9 @@
 # Pitfalls — 踩坑记录
 
-已发生的问题、根因与规避写法。**不要硬记文件，记根因与处置。** 每条写「症状 → 根因 → 规避」，并链接源码 / ADR。
+已发生的问题、根因与规避写法。**不要硬记文件，记根因与处置。**
 
-> **编号不连续是正常的**：被机制取代的条目已退休、只对某类任务有用的条目已迁出（部署 / 排查类在 [docs/deployment.md](../../deployment.md) 的故障排查节）。按约定，一条经验一旦被 `.gitattributes`、lint 规则或测试覆盖，就删掉它并在提交信息里记一行"已由 X 取代"——只增不减的库最后没人读。
+> **条目格式、编号规则、退休处置统一见 [experience/README.md](README.md) 的「维护约定」**（第 6–8 条）——不在此重复，同一份规则存两处必然漂移。只对某类任务有用的条目不放这里（部署 / 排查类在 [docs/deployment.md](../deployment.md) 的故障排查节）。
+
 
 ---
 
@@ -28,7 +29,7 @@
 
 ## 4. 重构与收敛（改代码前读）
 
-- **删死代码 / 判"空壳"前先 grep 且读内容，别用表面特征下结论**。`grep -rn "\.methodName(" apps/ packages/` 确认调用方归零，而非凭"名字很像"判断；删除后再 grep 一次，并保留同族现役 API 避免误删。`touchSession` / `heartbeat` / `paginateWithResponse` 曾看似在用，实为零调用。**判"目录空壳 / 文件无引用"同理**：曾据"每个子目录下只有一个 README"把 `docs/experience/` 判为空壳——实为 30 条踩坑 + 7 条模式，**本仓多处刻意用少量长文件承载内容**（见 [experience/README.md](../README.md)「这个规模不该拆成一坑一文件」），文件数在此是误导性指标；目录级删除前另用两判据核实：**是否在途工作、能否重建**。先例：`wayfinder/` 当时有 open ticket 且被 `docs:check` 覆盖 → **先收口归档**（逐条写 Resolution + 置 `closed`），收口后它不再"在途"，删除才是正当收尾（[ADR 0019](../../adr/0019-retire-wayfinder-in-favour-of-openspec.md)）——**"先收口"与"然后删除"是两步，不是二选一**；`.archify/` 先按"零引用 + 可再生"只删自动生成的 `*.visual-check.*`（回收 2.36 MB），但**"入库 3.6 MB 却没有任何文档指向它"这个事实本身才是判决**——零入口的资产等于不存在，遂整目录退役（2026-09-23；5 个手写 `*.json` 与 5 个渲染 `*.html` 全部留痕在 git 历史里，`git show <sha>:<path>` 可取回，"退役"不等于"销毁"）。
+- **删死代码 / 判"空壳"前先 grep 且读内容，别用表面特征下结论**。`grep -rn "\.methodName(" apps/ packages/` 确认调用方归零，而非凭"名字很像"判断；删除后再 grep 一次，并保留同族现役 API 避免误删。`touchSession` / `heartbeat` / `paginateWithResponse` 曾看似在用，实为零调用。**判"目录空壳 / 文件无引用"同理**：曾据"每个子目录下只有一个 README"把 `docs/experience/` 判为空壳——实为 30 条踩坑 + 7 条模式，**本仓多处刻意用少量长文件承载内容**（见 [experience/README.md](README.md)「这个规模不该拆成一坑一文件」），文件数在此是误导性指标；目录级删除前另用两判据核实：**是否在途工作、能否重建**。先例：`wayfinder/` 当时有 open ticket 且被 `docs:check` 覆盖 → **先收口归档**（逐条写 Resolution + 置 `closed`），收口后它不再"在途"，删除才是正当收尾（[ADR 0019](../adr/0019-retire-wayfinder-in-favour-of-openspec.md)）——**"先收口"与"然后删除"是两步，不是二选一**；`.archify/` 先按"零引用 + 可再生"只删自动生成的 `*.visual-check.*`（回收 2.36 MB），但**"入库 3.6 MB 却没有任何文档指向它"这个事实本身才是判决**——零入口的资产等于不存在，遂整目录退役（2026-09-23；5 个手写 `*.json` 与 5 个渲染 `*.html` 全部留痕在 git 历史里，`git show <sha>:<path>` 可取回，"退役"不等于"销毁"）。
 - **分清"管理面"与"执行面"**。"建模了却永不生效"的抽象要拆开看：`DataScopeService` 的分配 / 查询方法真实在用，但其强制执行方法（`getUserDataScope` / `buildDataScopeQuery`）grep 为零调用、且业务表无 `departmentId` 可过滤——属自包含死代码，直接删除而非标注保留，并在 `CONTEXT.md` 声明"记录型元数据、未接入查询"为显式边界。
 - **同一语义的键 / 常量多处字面量必然分叉**。`'auth:sessions:'` 曾各写一处；提取单一常量后，以「业务代码中裸字面量仅存常量定义一处」为验收。
 - **筛选逻辑不要双重维护**。Prisma `where` 与 raw SQL `conditions` 各自维护同一筛选（尤其 keyword），改一处漏一处。收敛为单一来源纯函数（`buildWeightedConditions`），列表与 count 共享，单测断言参数化与注入安全。
@@ -44,10 +45,10 @@
 ## 5. 已声明为边界（勿顺手做）
 
 - filters / catalogs 存在与 equipment 同款的 B2C 筛选双重维护，应作独立变更收敛。
-- `remove()` 未失效权限缓存是**有意非目标**（JWT 生命周期问题，另立变更跟踪 JWT 撤销联动）。此处只记"这是有意的"；状态与复核方式见 [AGENTS.md](../../../AGENTS.md) 的「已知缺陷与待确认」。
+- `remove()` 未失效权限缓存是**有意非目标**（JWT 生命周期问题，另立变更跟踪 JWT 撤销联动）。此处只记"这是有意的"；状态与复核方式见 [AGENTS.md](../../AGENTS.md) 的「已知缺陷与待确认」。
 
 ---
 
 ## 约定：每进一个新坑
 
-追加一条，写清 **症状 → 根因 → 规避**，并链接源码 / ADR。中文、收敛、可执行。
+按 [experience/README.md](README.md) 的「维护约定」第 6–8 条追加，**写在本文件末尾**。中文、收敛、可执行。

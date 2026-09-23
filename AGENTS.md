@@ -29,7 +29,7 @@ GVRAY 后端为 Monorepo 双应用 + 共享内核：NestJS 11 + TypeScript，Pri
 | [CONTEXT.md](CONTEXT.md) | 领域术语表：Customer / User 边界、Equipment / Filter、Inquiry 状态机、文档层术语 | 讨论业务语义、命名或边界时 |
 | [.agents/project/](.agents/project/) | 面向 agent 的规范摘要（**唯一语料目录**，路由表见下方「按需阅读与同步更新」） | 按下方路由表取用，不要全量读取 |
 | [docs/adr/](docs/adr/) | 架构决策记录，命名 `NNNN-kebab-title.md` | 改架构、数据模型、认证或部署前，先确认不推翻既有决策 |
-| [docs/](docs/) | 人类向文档根层：响应格式、配置、部署、项目结构（`.agents/project/` 只存摘要，详细版在这里）——**含 `experience/` 子层**：经验库，`pitfalls/` 踩坑 + `patterns/` 工程模式（曾名 `hermes/`） | 需要比摘要更细的说明时；复现异常、新开接口或架构改动前 |
+| [docs/](docs/) | 人类向文档根层：响应格式、配置、部署、项目结构（`.agents/project/` 只存摘要，详细版在这里）——**含 `experience/` 子层**：经验库，`pitfalls.md` 踩坑 + `patterns.md` 工程模式（曾名 `hermes/`） | 需要比摘要更细的说明时；复现异常、新开接口或架构改动前 |
 | [openspec/](openspec/) | 行为规格与变更流水线：`specs/` 是已定稿规格，`changes/` 是在途变更（`archive/` 为已归档）；由 `openspec` CLI 管理，**不要手工建目录** | 改行为契约前先读 `specs/`；提案 / 落地 / 归档走 `openspec` CLI |
 
 ## 开发硬规则
@@ -86,7 +86,7 @@ GVRAY 后端为 Monorepo 双应用 + 共享内核：NestJS 11 + TypeScript，Pri
 | 改数据库 schema / 迁移 / 级联行为 / 事务 / seed 数据 | [database.md](.agents/project/database.md) | 同左 |
 | 改部署 / Docker / 环境变量 | [deployment.md](.agents/project/deployment.md) | 同左 |
 | 改密码 / 日志 / 审计 / 安全策略 | [coding.md](.agents/project/coding.md) | 同左 |
-| 沉淀工程经验 / 回顾踩坑 | [pitfalls/README.md](docs/experience/pitfalls/README.md)（经验库，**不在语料目录**） | 同左 |
+| 沉淀工程经验 / 回顾踩坑 | [pitfalls.md](docs/experience/pitfalls.md)（经验库，**不在语料目录**） | 同左 |
 | 工作流与上下文策略 | [workflow.md](.agents/project/workflow.md) | 同左 |
 | 新增依赖 / 换包管理器 / 改 `package.json` scripts | 本文件「验证与收尾」的 Gate 表 | 重测该表 |
 | 只改实现细节、不动对外契约 | — | 否 |
@@ -154,7 +154,7 @@ AI 会话的上下文是有限资源——"文档写得越多越好"在这类体
 | 单篇语料（`.agents/project/*.md`） | **≤ 100 行** | 最大 90（`dto-swagger.md`） |
 | 根文件（本文件） | **≤ 200 行** | 200 行（**已顶到上限，零余量**） |
 | 包级 `AGENTS.md` | **20–80 行** | 33 / 23 / 23 行（admin / mall / core） |
-| 经验库单篇（`docs/experience/*/README.md`） | **≤ 60 行**（超则按主题拆） | 最大 53（`pitfalls/`） |
+| 经验库单篇（`docs/experience/pitfalls.md`、`docs/experience/patterns.md`） | **≤ 60 行**（超则按主题拆） | 最大 54（`pitfalls.md`） |
 
 > 包级下限取 20 而非 30：实测三个包的**真实增量**就是 23–33 行，把它撑到 30 行以上只能靠复述根文件——那正是要消灭的病。内容驱动的下限优于拍脑袋的数字。
 
@@ -190,7 +190,7 @@ AI 会话的上下文是有限资源——"文档写得越多越好"在这类体
    复核：先确认 `dist/` 里的实际产物路径，再决定改哪一边。
 3. **根 `tsconfig.json` 的 `@/*` → `src/*`** 与 `apps/*/src` 布局不匹配（单应用残留）。影响面**限于裸跑** `tsc --noEmit` 的场景（会成批报 TS2307）；按 workspace 逐个跑（`-p apps/<app>/tsconfig.json`）不受影响 —— 这也是上表 typecheck 的实测方式。
    复核：`tsc --noEmit` 报 TS2307，而 `tsc -p apps/admin/tsconfig.json --noEmit` 为 0 错误 —— 两者并存即证明该残留仍在。
-4. **`UsersService.remove()` 不失效被删用户的权限缓存**（已定性为**有意非目标**，原因见 [docs/experience/pitfalls/README.md](docs/experience/pitfalls/README.md) 第 5 节）：被删 / 被禁用的用户在 access token TTL 内仍持旧权限码，另立变更跟踪 JWT 撤销联动。**不要顺手补失效逻辑。**
+4. **`UsersService.remove()` 不失效被删用户的权限缓存**（已定性为**有意非目标**，原因见 [docs/experience/pitfalls.md](docs/experience/pitfalls.md) 的「已声明为边界（勿顺手做）」一节）：被删 / 被禁用的用户在 access token TTL 内仍持旧权限码，另立变更跟踪 JWT 撤销联动。**不要顺手补失效逻辑。**
    复核：`remove()` 方法体内 `invalidate` 命中 0 次。
 5. **`$transaction` 规范与实际脱节**（判据见 [database.md](.agents/project/database.md)）：全仓 `$transaction(` 调用点仅 **18 处 / 10 个文件**，其中 admin 业务代码仅 4 处（`modules/auth/auth.service.ts` 1 处、`modules/addresses/addresses.service.ts` 3 处）。
    复核：用 Grep 统计 `\$transaction\(`（glob `*.ts`，排除 `test/`）与各 Service 内 `prisma.<model>.create|update|delete|upsert` 的调用点数，两者量级差异即为缺口。

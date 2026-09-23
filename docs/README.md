@@ -27,7 +27,7 @@
 | --- | --- |
 | [project-structure.md](project-structure.md) | 想知道"为什么这么挂"而不是"挂了什么"时 |
 | [adr/](adr/) | 想知道某个设计**为什么不是别的方案**、哪些方案被否决过 —— 改架构 / 数据模型 / 认证 / 部署前先看 |
-| [experience/](experience/) | 复现异常、新开接口或架构改动前 —— 踩坑（`pitfalls/`）与工程模式（`patterns/`），只记"为什么 / 别踩" |
+| [experience/](experience/) | 复现异常、新开接口或架构改动前 —— 踩坑（`pitfalls.md`）与工程模式（`patterns.md`），只记"为什么 / 别踩" |
 
 ## 维护约定
 
