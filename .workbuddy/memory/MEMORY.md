@@ -39,6 +39,8 @@
 - ⚠️ **`eslint --stdin` 做基线对比必须把内容真的管进去**（`< file` 或 `|`），漏了会读到空输入、**静默返回 0**，得出"两边都是 0"的假结论。别用 `git show HEAD:path` 直接喂管道——**本机它带 CR**。
 - **换行判定只用 `git ls-files --eol`**（439 个 `.ts` 索引 `i/lf`，19 个工作区文件 `w/crlf`）→ `prettier --check <工作区文件>` 在 Windows 报「全文件不合规」是**假阳性**，CI 看不到。**不要用 `git cat-file -p :path` 判断**（实测与 `--eol` 相反）。
 - **本机环境坑**：`pnpm` 在 Git-Bash 崩 → `node "C:/nvm4w/nodejs/node_modules/corepack/dist/pnpm.js" <args>`；**没有 `find`**（用 shell 通配）；`sort -u` 会调到 `sort.exe`（用 `awk "!seen[$0]++"`）；`/tmp` 不可靠 → 用 `$TEMP`；大依赖树 `npm install` 会停滞，**kill `npm ci` 会毁掉半个 `node_modules`**（安装残缺，不是仓库缺陷）；`node_modules` 里可能已有同版本 formatter（如 `node_modules/prettier`）。
+- **`openapi/` 是 gitignored 的生成物**（`.gitignore:157`）→ 不进提交、**`git diff` 里看不到它**（别据此判断"没生成"）；导出要**显式指定地址**：`node node_modules/ts-node/dist/bin.js scripts/export-openapi.ts --admin http://127.0.0.1:3002 --mall http://127.0.0.1:3001`。⚠️ **本机 3000 端口常被 mall 占用（不是 admin）**，用默认参数会把 **mall 的契约写进 `admin.json`**，而脚本只校验 JSON 结构、不会察觉。核对：`curl --noproxy '*' http://127.0.0.1:<port>/api-json` 看 `info.title`。
+- **起两个应用做导出时，`nest start` 必须放在不结束的后台任务里**（`... & ... & wait`）：后台命令一旦结束，其子进程会被回收——先前的 `(... &)` + `sleep` 写法会让应用随任务一起死，导出报 `fetch failed`。就绪可用 `curl --noproxy '*'` 轮询 `/api-json`。另：`curl` 到 127.0.0.1 会走代理（要 `--noproxy '*'`），node 的 `fetch` 默认不走代理。
 
 ## 经验（"教训型"知识）该放哪 —— 先分流，再谈位置
 

@@ -155,3 +155,6 @@ prisma/backups/
 
 # Generated OpenAPI contracts (pnpm openapi:export — pulled from running instances, not a source)
 openapi/
+
+# Local scratch drafts (not a source, not a doc — keep out of the repo)
+/tmp/
