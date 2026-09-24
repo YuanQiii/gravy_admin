@@ -46,7 +46,7 @@ GVRAY 后端为 Monorepo 双应用 + 共享内核：NestJS 11 + TypeScript，Pri
 
 - 权限码使用 `@gvray/core` 的 `permissions.constant`（`packages/core/src/shared/constants/permissions.constant.ts`）常量（`{module}:{resource}:{action}`），不硬编码。⚠️ **未机器强制**——无 lint 规则，只有 `POST /system/permissions/scan` 事后从 Controller 元数据推导出差异。
 
-- 路径使用 tsconfig alias：应用内 `@/*`（各自指向 `apps/<app>/src`），跨 app 共享一律 `import ... from '@gvray/core'` / `@gvray/domain`（只允许 barrel 公开面，禁止 `@gvray/*/src` 深路径与 app 间交叉 import），避免深层相对路径。**依赖方向 DAG（ADR 0010 决策 6）**：`apps → {core, domain}`、`domain → core`——即 **`core` 不得 import `domain`**。其中「packages 不得 import apps」与「禁止 `@gvray/*/src` 深路径」有 eslint 守卫（`eslint.config.mjs` 的 `packages/**` 块，见「已知缺陷」）；**`core → domain` 这个方向没有守卫**，只靠本规则约束。
+- 路径使用 tsconfig alias：应用内 `@/*`（各自指向 `apps/<app>/src`），跨 app 共享一律 `import ... from '@gvray/core'` / `@gvray/domain`（只允许 barrel 公开面，禁止 `@gvray/*/src` 深路径与 app 间交叉 import），避免深层相对路径。**workspace 包之间没有任何 `package.json` 依赖声明**（各包仅 name/version/private）：`@gvray/*` 靠各 app tsconfig 的 `paths` 与根 `package.json` 的 jest `moduleNameMapper` 解析——**新增跨包 import 改这两处（并核对四个包各自的 tsconfig），不改 `dependencies`**。**依赖方向 DAG（ADR 0010 决策 6）**：`apps → {core, domain}`、`domain → core`——即 **`core` 不得 import `domain`**。其中「packages 不得 import apps」与「禁止 `@gvray/*/src` 深路径」有 eslint 守卫（`eslint.config.mjs` 的 `packages/**` 块，修复记录见 [known-defects.md](.agents/project/known-defects.md)）；**`core → domain` 这个方向没有守卫**，只靠本规则约束。
 
 - **不要"顺手清理" `any`**：`tsconfig.base.json` 的 `noImplicitAny: false` 与 `eslint.config.mjs` 的 `@typescript-eslint/no-explicit-any: off` 都是有意的设置，`any` 在本仓是被接受的写法。在无行为变更的重构里删 `any` 属于扩大范围。
 
