@@ -34,7 +34,7 @@ GVRAY 后端为 Monorepo 双应用 + 共享内核：NestJS 11 + TypeScript，Pri
 
 ## 开发硬规则
 
-- 先定位任务涉及的模块再读，**不要整仓读取**；文档与源码冲突时以源码为准。上下文策略与阅读顺序见 [workflow.md](.agents/project/workflow.md)。
+- 先定位任务涉及的模块再读，**不要整仓读取**；文档与源码冲突时以源码为准。
 
 - **包管理器只用 pnpm**（`package.json` 的 `packageManager` 已声明 `pnpm@9.15.9`）：不要用 npm / yarn / bun 安装或改动依赖，也不要手改 `pnpm-lock.yaml`。
 
@@ -87,7 +87,6 @@ GVRAY 后端为 Monorepo 双应用 + 共享内核：NestJS 11 + TypeScript，Pri
 | 改部署 / Docker / 环境变量 | [deployment.md](.agents/project/deployment.md) | 同左 |
 | 改密码 / 日志 / 审计 / 安全策略 | [coding.md](.agents/project/coding.md) | 同左 |
 | 沉淀工程经验 / 回顾踩坑 | [pitfalls.md](docs/experience/pitfalls.md)（经验库，**不在语料目录**） | 同左 |
-| 工作流与上下文策略 | [workflow.md](.agents/project/workflow.md) | 同左 |
 | 复现异常 / 排查 / 改任何模块前 | [known-defects.md](.agents/project/known-defects.md)（状态描述的唯一家，每条附复核方式） | 改动任何一项时连同复核方式一起更新 |
 | 新增依赖 / 换包管理器 / 改 `package.json` scripts | 本文件「验证与收尾」的 Gate 表 | 重测该表 |
 | 只改实现细节、不动对外契约 | — | 否 |

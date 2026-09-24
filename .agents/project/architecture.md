@@ -31,3 +31,13 @@
 
 - 分页参数使用 `PaginationDto` / `PaginationSortDto`，`pageSize` 上限 100。
 - 查询条件构建优先复用 `BaseService.buildWhere({ contains, equals, boolean, date })`。
+
+## 添加新模块的固定步骤
+
+1. 在 `apps/admin/src/modules/`（mall 为 `apps/mall/src/modules/`）下创建模块目录；系统管理类模块放 `apps/admin/src/modules/system/`，参考 `system/users`、`system/roles`、`system/configs` 等现有结构。
+2. 在对应聚合 Module 中导入新模块（系统管理模块在 `apps/admin/src/modules/system/system.module.ts`）。
+3. Controller 使用合适路径、Swagger tag、DTO 和鉴权守卫——**守卫用法以 `AGENTS.md`「开发硬规则」为准**（默认 `AccessGuard`，不要照抄旧写法）。
+4. 如需 API 权限，在权限常量中定义权限码，并在 Controller 方法上使用 `@RequirePermissions()` 引用常量（规范见 [permissions.md](permissions.md)）。
+5. 写操作默认受 `GuestWriteGuard` 约束；确需允许游客写入时才显式添加 `@AllowGuestWrite()`。
+6. 按需添加 `@OperationLog(...)` / `@NoOperationLog()`。
+7. 按需更新 seed、配置项、权限扫描流程和文档说明（改哪些文档以 `AGENTS.md` 路由表为准）。
