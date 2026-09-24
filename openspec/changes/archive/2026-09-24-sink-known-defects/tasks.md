@@ -18,4 +18,4 @@
 
 ## 4. 归档
 
-- [ ] 4.1 `openspec archive sink-known-defects`，验证：主规格两处措辞已同步、`openspec list` 无该变更；随后变更 ② `dissolve-workflow-doc` 才有行数余量
+- [x] 4.1 `openspec archive sink-known-defects`，验证：主规格两处措辞已同步（两个 Requirement 均改指 `known-defects.md`，旧措辞 0 残留）、`openspec list` 无该变更、validate --specs 13 passed、docs:check All passed —— 归档落点 `archive/2026-09-24-sink-known-defects/`；随后变更 ② `dissolve-workflow-doc` 才有行数余量
