@@ -16,4 +16,4 @@
 
 ## 4. 归档
 
-- [ ] 4.1 `openspec archive dissolve-workflow-doc`，验证：`openspec list` 无该变更；随后变更 ③ `audit-hard-rules`
+- [x] 4.1 `openspec archive dissolve-workflow-doc`，验证：`openspec list` 无该变更、validate --specs 13 passed、docs:check All passed —— 归档落点 `archive/2026-09-24-dissolve-workflow-doc/`；随后变更 ③ `audit-hard-rules`
