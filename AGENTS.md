@@ -154,7 +154,7 @@ AI 会话的上下文是有限资源——"文档写得越多越好"在这类体
 | 单篇语料（`.agents/project/*.md`） | **≤ 100 行** | 最大 90（`dto-swagger.md`） |
 | 根文件（本文件） | **≤ 200 行** | 200 行（**已顶到上限，零余量**） |
 | 包级 `AGENTS.md` | **20–80 行** | 33 / 23 / 23 行（admin / mall / core） |
-| 经验库单篇（`docs/experience/pitfalls.md`、`docs/experience/patterns.md`） | **≤ 60 行**（超则按主题拆） | 最大 54（`pitfalls.md`） |
+| 经验库单篇（`docs/experience/pitfalls.md`、`docs/experience/patterns.md`） | **≤ 60 行**（超则按主题拆） | 最大 55（`pitfalls.md`） |
 
 > 包级下限取 20 而非 30：实测三个包的**真实增量**就是 23–33 行，把它撑到 30 行以上只能靠复述根文件——那正是要消灭的病。内容驱动的下限优于拍脑袋的数字。
 

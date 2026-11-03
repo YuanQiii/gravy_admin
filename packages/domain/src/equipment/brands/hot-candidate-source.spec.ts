@@ -5,7 +5,10 @@ import {
 } from './hot-ranking';
 import {
   MemoryHotBrandCandidateSource,
+  SqlHotBrandCandidateSource,
 } from './hot-candidate-source';
+import { Prisma } from '@prisma/client';
+import { PrismaService } from '@gvray/core';
 
 /** 构造参与排序的最小品牌行（同 hot-ranking.spec 的工厂约定）。 */
 function brand(
@@ -109,5 +112,58 @@ describe('HotBrandCandidateSource + 候选集上限恒等性', () => {
     // 未标记段 deviceCount 降序
     expect(result.map((b) => b.brandId)).toEqual(['h1', 'h2', 'p1', 'p2']);
     expect(result[0].deviceCount).toBe(5);
+  });
+
+  it('SQL 片段拼接回归（2026-09-28 NULLAND 缺陷）：statusFilter 之前必须保留空白', async () => {
+    const captured: Prisma.Sql[] = [];
+    const prisma = {
+      $queryRaw: (q: Prisma.Sql) => {
+        captured.push(q);
+        return Promise.resolve([]);
+      },
+    } as unknown as PrismaService;
+    const source = new SqlHotBrandCandidateSource(prisma);
+
+    await source.fetchCandidates({ visibility: 'anonymous' });
+
+    // 标记段 / 未标记段两条查询都拼入了 statusFilter
+    expect(captured).toHaveLength(3);
+    const withStatusFilter = captured.slice(0, 2);
+
+    for (const q of withStatusFilter) {
+      // Prisma.sql 会在构造时内联嵌套片段，直接对最终文本断言：
+      // ① 不存在 "...IS NULLAND..." 形态；② NULL 与片段之间必须是空白。
+      let rendered = '';
+      q.strings.forEach((s, i) => {
+        rendered += s;
+        if (i < q.values.length) rendered += '·';
+      });
+      expect(rendered).not.toMatch(/NULLAND/);
+      expect(rendered).toMatch(/IS NULL\s+AND "status" = 'enabled'/);
+    }
+  });
+
+  it('admin 视图不拼接品牌 statusFilter：可包含禁用品牌，排序逻辑不变', async () => {
+    const captured: Prisma.Sql[] = [];
+    const prisma = {
+      $queryRaw: (q: Prisma.Sql) => {
+        captured.push(q);
+        return Promise.resolve([]);
+      },
+    } as unknown as PrismaService;
+    const source = new SqlHotBrandCandidateSource(prisma);
+
+    await source.fetchCandidates({ visibility: 'admin' });
+
+    expect(captured).toHaveLength(3);
+    for (const q of captured.slice(0, 2)) {
+      let rendered = '';
+      q.strings.forEach((s, i) => {
+        rendered += s;
+        if (i < q.values.length) rendered += '·';
+      });
+      // 设备数子查询里的 e."status" 是设备状态，品牌筛选必须缺席。
+      expect(rendered).not.toMatch(/AND "status" = 'enabled'/);
+    }
   });
 });

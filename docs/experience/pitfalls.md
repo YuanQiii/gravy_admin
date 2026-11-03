@@ -26,6 +26,7 @@
 - **[P17] 权限 / 资源缓存失效覆盖不全**。失效若只散落在各变更方法内，新增变更路径极易漏：`permissions-scanner` 软删除权限后不失效缓存，已登录用户会在 TTL（1h）内继续持有已下线权限码 → 已下线接口仍可访问。**收口做法**：在缓存服务提供统一的「按权限反查受影响用户」入口（权限 → 角色 → 用户，`invalidateUsersByPermissionIds`），并在**所有**权限集变更点（含扫描器）调用；角色 / 用户级已有精确失效（`invalidateRole` / `invalidateUser`）则保留。反查入口要 fail-closed（空输入 / Redis 不可用 / 无关联时 no-op 返回 0，不抛异常），返回受影响数量供日志观测。**边界**：缓存只存权限码，`permissions.service.update` 仅改 `name`/`description` 不改 `code`，故不产生失效窗口——需显式注释声明，防被误判为"新的遗漏"而盲目补失效。
 - **[P18] 后台侧对 customer token 的拒绝是隐式边界**。后台 `JwtStrategy` 要求 `roleKeys` + `status`，customer token 缺这两者故被 401 排除——但这是**隐式**的。若未来 customer token 带上 `roleKeys/status`，后台防线失效。收敛后台 `JwtStrategy` 到 `authenticateByRealm` 时**必须加显式 `realm == 'user'`**（ADR 0009 标注的安全项，勿丢）。
 - **[P20] PowerShell 里构造 JSON body 要转义**。用 `ConvertTo-Json` 正确构造请求体，否则 400。
+- **[P21] `Prisma.sql` 片段拼接不自动补空白，插值点两侧必须手写空格**。根因：tagged template 把片段原样并进 SQL，`IS NULL${statusFilter}` 会生成 `NULLAND`（42601），且只在插值片段非空时触发（管理端传空片段掩盖缺陷，mall 端才爆）。规避：插值片段独立成行或前后补空格；回归测试捕获 `Prisma.Sql` 断言最终文本（嵌套片段构造时即内联进 strings，可直接检查）。先例：`hot-candidate-source.ts`（2026-09-28）。
 
 ## 4. 重构与收敛（改代码前读）
 

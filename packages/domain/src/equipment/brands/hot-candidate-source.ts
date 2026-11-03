@@ -60,7 +60,7 @@ export class SqlHotBrandCandidateSource implements HotBrandCandidateSource {
                    AND e."deletedAt" IS NULL
                    AND e."status" = 'enabled') AS "deviceCount"
         FROM "equipment_brands" b
-        WHERE b."deletedAt" IS NULL${statusFilter} AND b."isHot" = true
+        WHERE b."deletedAt" IS NULL ${statusFilter} AND b."isHot" = true
         ORDER BY "hotOrder" ASC NULLS LAST,
                  "deviceCount" DESC,
                  "createdAt" DESC
@@ -72,7 +72,7 @@ export class SqlHotBrandCandidateSource implements HotBrandCandidateSource {
                    AND e."deletedAt" IS NULL
                    AND e."status" = 'enabled') AS "deviceCount"
         FROM "equipment_brands" b
-        WHERE b."deletedAt" IS NULL${statusFilter} AND b."isHot" = false
+        WHERE b."deletedAt" IS NULL ${statusFilter} AND b."isHot" = false
         ORDER BY "deviceCount" DESC NULLS LAST,
                  "createdAt" DESC
         LIMIT ${cap}`),

@@ -43,7 +43,7 @@
 
 - **一次性基线（首次接入迁移历史）**：对既有数据库跑 `pnpm prisma:migrate:baseline`（线上库 diff 必须为空），生成 `prisma/migrations/0_init/` 后对生产库手工执行 `prisma migrate resolve --applied 0_init`（见 [ADR 0008](../../docs/adr/0008-baseline-drift-gate-and-image-whitelist.md)）。
 
-- `prisma/scripts/migrate_af_eqm_to_gvray.sql` 与 `prisma/backups/`：**已手动执行的一次性历史产物，仅历史参考，不入迁移链、不进运行镜像**（.dockerignore 已排除，runner 只 COPY `prisma/migrations`）。
+- `prisma/scripts/` 与 `prisma/backups/`：**非迁移脚本区，不入迁移链、不进运行镜像**（.dockerignore 已排除，runner 只 COPY `prisma/migrations`）。其中 `migrate_af_eqm_to_gvray.sql` 是已手动执行的一次性历史产物（仅历史参考）；`set-hot-brands.ts` 是可重跑的数据维护脚本（重设热门品牌 `isHot`/`hotOrder`，默认 dry-run，`--apply` 事务写入）。
 
 ## 修改部署相关内容时
 
