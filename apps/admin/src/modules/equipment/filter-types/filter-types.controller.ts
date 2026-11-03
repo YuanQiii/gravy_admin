@@ -103,6 +103,11 @@ export class FilterTypesController {
     description: '滤清器类型更新成功',
     type: FilterTypeResponseDto,
   })
+  @ApiResponse({
+    status: 409,
+    description:
+      '修改 code 时旧 code 仍被活跃滤清器引用，返回 EQUIPMENT_FILTER_TYPE_IN_USE（附引用数量）；仅改 name 不阻断',
+  })
   async update(
     @Param('id') id: string,
     @Body() dto: UpdateFilterTypeDto,
@@ -134,6 +139,11 @@ export class FilterTypesController {
   @OperationLog({ module: '滤清器类型管理', action: 'delete' })
   @ApiOperation({ summary: '删除滤清器类型（软删除）' })
   @ApiResponse({ status: 200, description: '滤清器类型删除成功' })
+  @ApiResponse({
+    status: 409,
+    description:
+      'code 仍被活跃滤清器引用，返回 EQUIPMENT_FILTER_TYPE_IN_USE（附引用数量）',
+  })
   async remove(@Param('id') id: string) {
     await this.filterTypesService.remove(id);
     return ResponseUtil.deleted(null, '滤清器类型删除成功');
@@ -147,6 +157,11 @@ export class FilterTypesController {
   @ApiResponse({
     status: 200,
     description: '批量删除成功，affected 为实际删除数量',
+  })
+  @ApiResponse({
+    status: 409,
+    description:
+      '任一类型的 code 仍被活跃滤清器引用时整批拒绝，返回 EQUIPMENT_FILTER_TYPE_IN_USE（附引用数量）',
   })
   async batchDelete(@Body() dto: BatchDeleteFilterTypesDto) {
     const affected = await this.filterTypesService.removeMany(dto.ids);

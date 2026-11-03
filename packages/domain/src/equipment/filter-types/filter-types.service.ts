@@ -139,6 +139,8 @@ export class FilterTypesService extends BaseService {
           excludeIdValue: filterTypeId,
         },
       );
+      // 旧 code 仍被活跃 Filter 引用时禁止变更，避免存量引用悬空。
+      await this.assertNotReferenced([existing]);
     }
 
     try {
@@ -161,6 +163,7 @@ export class FilterTypesService extends BaseService {
     if (!existing || existing.deletedAt) {
       throw new NotFoundException('EQUIPMENT_FILTER_TYPE_NOT_FOUND');
     }
+    await this.assertNotReferenced([existing]);
     await this.softDelete.softDelete(
       this.prisma.filterType,
       'filterTypeId',
@@ -169,6 +172,13 @@ export class FilterTypesService extends BaseService {
   }
 
   async removeMany(ids: string[]): Promise<number> {
+    const targets = await this.prisma.filterType.findMany({
+      where: { filterTypeId: { in: ids }, deletedAt: null },
+      select: { filterTypeId: true, code: true },
+    });
+    // 整批拒绝：任一类型仍被活跃 Filter 引用时不执行 updateMany。
+    await this.assertNotReferenced(targets);
+
     const result = await this.prisma.filterType.updateMany({
       where: { filterTypeId: { in: ids }, deletedAt: null },
       data: { deletedAt: new Date() },
@@ -240,6 +250,14 @@ export class FilterTypesService extends BaseService {
     });
   }
 
+  /**
+   * 引用判定只统计活跃（`deletedAt: null`）的 Filter。
+   *
+   * 已软删的 Filter 视为历史数据，不阻断类型变更/清理；若把软删记录也算作引用，
+   * 类型会因历史数据永远无法删除（且软删 Filter 本身也无法再被业务读取）。
+   */
+  private async assertNotReferenced(
+    filterTypes: Array<{ code: string }>,
   ): Promise<void> {
     const checked = await Promise.all(
       filterTypes.map(async (filterType) => ({
