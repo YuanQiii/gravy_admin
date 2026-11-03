@@ -16,6 +16,10 @@ class TestService extends BaseService {
   callAssertVisible(record: { status: string } | null, opts?: VisibilityOpts) {
     return this.assertVisible(record, opts);
   }
+
+  callBuildWhere(params: any, options?: { containsInsensitive?: boolean }) {
+    return this.buildWhere(params, options);
+  }
 }
 
 describe('BaseService visibility helpers', () => {
@@ -102,6 +106,29 @@ describe('BaseService visibility helpers', () => {
       expect(() =>
         service.callAssertVisible(null, { visibility: 'b2c' }),
       ).toThrow(NotFoundException);
+    });
+  });
+
+  describe('buildWhere contains 大小写语义', () => {
+    it('默认保持区分大小写的 contains（不扩大既有模块行为）', () => {
+      const where = service.callBuildWhere({ contains: { name: 'Bosch' } });
+      expect(where.name).toEqual({ contains: 'Bosch' });
+    });
+
+    it('containsInsensitive 开启后追加 mode=insensitive', () => {
+      const where = service.callBuildWhere(
+        { contains: { name: 'Bosch' } },
+        { containsInsensitive: true },
+      );
+      expect(where.name).toEqual({ contains: 'Bosch', mode: 'insensitive' });
+    });
+
+    it('空串与 undefined 不生成条件', () => {
+      const where = service.callBuildWhere(
+        { contains: { name: '', code: undefined } },
+        { containsInsensitive: true },
+      );
+      expect(where).toEqual({});
     });
   });
 });

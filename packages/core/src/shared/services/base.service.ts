@@ -102,21 +102,26 @@ export abstract class BaseService {
     return !!user?.userRoles.some((ur) => ur.role.roleKey === SUPER_ROLE_KEY);
   }
 
-  protected buildWhere(params: {
-    contains?: Record<string, string | undefined>;
-    equals?: Record<string, unknown>;
-    boolean?: { field: string; value?: string };
-    date?: {
-      field: string;
-      start?: string;
-      end?: string;
-    };
-  }): Record<string, unknown> {
+  protected buildWhere(
+    params: {
+      contains?: Record<string, string | undefined>;
+      equals?: Record<string, unknown>;
+      boolean?: { field: string; value?: string };
+      date?: {
+        field: string;
+        start?: string;
+        end?: string;
+      };
+    },
+    options?: { containsInsensitive?: boolean },
+  ): Record<string, unknown> {
     const where: Record<string, unknown> = {};
     if (params.contains) {
       for (const [key, val] of Object.entries(params.contains)) {
         if (val !== undefined && val !== '') {
-          where[key] = { contains: val };
+          where[key] = options?.containsInsensitive
+            ? { contains: val, mode: 'insensitive' }
+            : { contains: val };
         }
       }
     }

@@ -71,6 +71,22 @@ describe('resolveErrorPresentation（异常 → 对外展示，纯函数）', ()
       }
     });
 
+    it('Prisma P2003：映射为 400 业务错误，不退化为 500', () => {
+      const prismaError = Object.assign(new Error('FK failed'), {
+        name: 'PrismaClientKnownRequestError',
+        code: 'P2003',
+      });
+      for (const isProduction of [false, true]) {
+        expect(
+          resolveErrorPresentation(prismaError, { isProduction }),
+        ).toEqual({
+          status: 400,
+          message: 'FOREIGN_KEY_CONSTRAINT_FAILED',
+          showType: ErrorShowType.ERROR_MESSAGE,
+        });
+      }
+    });
+
     it('非 Error 抛出值：未知错误', () => {
       for (const isProduction of [false, true]) {
         const r = resolveErrorPresentation('a string thrown', { isProduction });
