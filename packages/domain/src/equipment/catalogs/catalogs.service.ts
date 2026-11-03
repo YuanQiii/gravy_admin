@@ -1,4 +1,8 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { plainToInstance } from 'class-transformer';
 import { Prisma } from '@prisma/client';
@@ -235,11 +239,66 @@ export class CatalogsService extends BaseService {
     );
   }
 
-  async removeMany(ids: string[]): Promise<void> {
-    await this.prisma.equipmentCatalog.updateMany({
+  async removeMany(ids: string[]): Promise<number> {
+    const result = await this.prisma.equipmentCatalog.updateMany({
       where: { catalogId: { in: ids }, deletedAt: null },
       data: { deletedAt: new Date() },
     });
+    return result.count;
+  }
+
+  /**
+   * 恢复软删除目录。软删行仍占用 `name` / `code` 唯一索引，恢复前
+   * 复核活跃冲突（防止人工改数据绕过应用层校验）。
+   */
+  async restore(
+    catalogId: string,
+    updatedById?: string,
+  ): Promise<CatalogResponseDto> {
+    const existing = await this.prisma.equipmentCatalog.findUnique({
+      where: { catalogId },
+    });
+    if (!existing) {
+      throw new NotFoundException('EQUIPMENT_CATALOG_NOT_FOUND');
+    }
+    if (!existing.deletedAt) {
+      throw new ConflictException('EQUIPMENT_CATALOG_NOT_DELETED');
+    }
+
+    await this.softDelete.assertUniqueActive(
+      this.prisma.equipmentCatalog,
+      'name',
+      existing.name,
+      {
+        errorPrefix: 'EQUIPMENT_CATALOG_NAME',
+        excludeIdField: 'catalogId',
+        excludeIdValue: catalogId,
+      },
+    );
+    if (existing.code) {
+      await this.softDelete.assertUniqueActive(
+        this.prisma.equipmentCatalog,
+        'code',
+        existing.code,
+        {
+          errorPrefix: 'EQUIPMENT_CATALOG_CODE',
+          excludeIdField: 'catalogId',
+          excludeIdValue: catalogId,
+        },
+      );
+    }
+
+    try {
+      const catalog = await this.prisma.equipmentCatalog.update({
+        where: { catalogId },
+        data: { deletedAt: null, updatedById: updatedById ?? null },
+      });
+      return plainToInstance(CatalogResponseDto, catalog, {
+        excludeExtraneousValues: true,
+      });
+    } catch (error) {
+      this.rethrowUniqueError(error);
+    }
   }
 
   /**

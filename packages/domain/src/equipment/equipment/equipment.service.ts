@@ -385,18 +385,76 @@ export class EquipmentService extends BaseService {
     );
   }
 
-  async removeMany(ids: string[]): Promise<void> {
-    await this.prisma.equipment.updateMany({
+  async removeMany(ids: string[]): Promise<number> {
+    const result = await this.prisma.equipment.updateMany({
       where: { equipmentId: { in: ids }, deletedAt: null },
       data: { deletedAt: new Date() },
     });
+    return result.count;
+  }
+
+  /**
+   * 恢复软删除设备档案。软删行仍占用 `[brandName, model]` 复合唯一索引，
+   * 恢复前排除自身复核冲突（防止人工改数据绕过应用层校验）。
+   */
+  async restore(
+    equipmentId: string,
+    updatedById?: string,
+  ): Promise<EquipmentResponseDto> {
+    const existing = await this.prisma.equipment.findUnique({
+      where: { equipmentId },
+    });
+    if (!existing) {
+      throw new NotFoundException('EQUIPMENT_EQUIPMENT_NOT_FOUND');
+    }
+    if (!existing.deletedAt) {
+      throw new ConflictException('EQUIPMENT_EQUIPMENT_NOT_DELETED');
+    }
+
+    await this.assertCompositeUnique(
+      existing.brandName,
+      existing.model,
+      equipmentId,
+    );
+
+    try {
+      const equipment = await this.prisma.equipment.update({
+        where: { equipmentId },
+        data: { deletedAt: null, updatedById: updatedById ?? null },
+      });
+      return plainToInstance(EquipmentResponseDto, equipment, {
+        excludeExtraneousValues: true,
+      });
+    } catch (error) {
+      this.rethrowUniqueError(error);
+    }
   }
 
   async attachFilters(
     equipmentId: string,
     filterIds: string[],
   ): Promise<{ added: number; skipped: number }> {
+    const uniqueFilterIds = [...new Set(filterIds)];
     return this.prisma.$transaction(async (tx) => {
+      const equipment = await tx.equipment.findUnique({
+        where: { equipmentId },
+        select: { deletedAt: true },
+      });
+      if (!equipment || equipment.deletedAt) {
+        throw new NotFoundException('EQUIPMENT_EQUIPMENT_NOT_FOUND');
+      }
+
+      const activeFilters = await tx.filter.findMany({
+        where: {
+          filterId: { in: uniqueFilterIds },
+          ...ACTIVE_FILTER_WHERE,
+        },
+        select: { filterId: true },
+      });
+      if (activeFilters.length !== uniqueFilterIds.length) {
+        throw new BadRequestException('EQUIPMENT_FILTER_NOT_AVAILABLE');
+      }
+
       const existing = await tx.equipmentFilter.findMany({
         where: { equipmentId, filterId: { in: uniqueFilterIds } },
         select: { filterId: true },
@@ -446,27 +504,7 @@ export class EquipmentService extends BaseService {
   private async resolveBrandNameForCreate(
     brandId: string | undefined,
     brandName: string | undefined,
-    const uniqueFilterIds = [...new Set(filterIds)];
   ): Promise<string> {
-      const equipment = await tx.equipment.findUnique({
-        where: { equipmentId },
-        select: { deletedAt: true },
-      });
-      if (!equipment || equipment.deletedAt) {
-        throw new NotFoundException('EQUIPMENT_EQUIPMENT_NOT_FOUND');
-      }
-
-      const activeFilters = await tx.filter.findMany({
-        where: {
-          filterId: { in: uniqueFilterIds },
-          ...ACTIVE_FILTER_WHERE,
-        },
-        select: { filterId: true },
-      });
-      if (activeFilters.length !== uniqueFilterIds.length) {
-        throw new BadRequestException('EQUIPMENT_FILTER_NOT_AVAILABLE');
-      }
-
     if (brandId) {
       const brand = await this.prisma.equipmentBrand.findUnique({
         where: { brandId },
@@ -526,6 +564,11 @@ export class EquipmentService extends BaseService {
       }
       return brandName;
     }
+    // 已有品牌外键时，快照必须与关联品牌保持一致；只有无外键时
+    // 才允许自定义 brandName，避免 brandId 与 brandName 指向不同品牌。
+    if (existingBrandId !== null) {
+      return existingBrandName;
+    }
     if (brandName !== undefined) {
       return brandName;
     }
@@ -553,6 +596,10 @@ export class EquipmentService extends BaseService {
       }
       return catalogName;
     }
+    // 同品牌：已有目录外键时忽略自定义 catalogName，保证快照一致。
+    if (existingCatalogId !== null) {
+      return existingCatalogName;
+    }
     if (catalogName !== undefined) {
       return catalogName;
     }
@@ -564,11 +611,6 @@ export class EquipmentService extends BaseService {
    * update 传 excludeEquipmentId 排除自身。活跃冲突与软删除冲突分别抛出。
    */
   private async assertCompositeUnique(
-    // 已有品牌外键时，快照必须与关联品牌保持一致；只有无外键时
-    // 才允许自定义 brandName，避免 brandId 与 brandName 指向不同品牌。
-    if (existingBrandId !== null) {
-      return existingBrandName;
-    }
     brandName: string,
     model: string,
     excludeEquipmentId?: string,
@@ -596,10 +638,6 @@ export class EquipmentService extends BaseService {
       );
     }
   }
-    // 同品牌：已有目录外键时忽略自定义 catalogName，保证快照一致。
-    if (existingCatalogId !== null) {
-      return existingCatalogName;
-    }
 
   /**
    * P2002 兜底：复合唯一约束冲突统一使用 EQUIPMENT_EQUIPMENT 前缀。

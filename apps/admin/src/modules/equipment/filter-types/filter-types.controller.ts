@@ -112,6 +112,23 @@ export class FilterTypesController {
     return ResponseUtil.updated(data, '滤清器类型更新成功');
   }
 
+  @Post(':id/restore')
+  @RequirePermissions(EQUIPMENT_FILTER_TYPE_PERMISSIONS.UPDATE)
+  @OperationLog({ module: '滤清器类型管理', action: 'update' })
+  @ApiOperation({ summary: '恢复滤清器类型（撤销软删除）' })
+  @ApiResponse({
+    status: 200,
+    description: '滤清器类型恢复成功',
+    type: FilterTypeResponseDto,
+  })
+  async restore(
+    @Param('id') id: string,
+    @CurrentUser() user: { userId?: string },
+  ) {
+    const data = await this.filterTypesService.restore(id, user?.userId);
+    return ResponseUtil.updated(data, '滤清器类型恢复成功');
+  }
+
   @Delete(':id')
   @RequirePermissions(EQUIPMENT_FILTER_TYPE_PERMISSIONS.DELETE)
   @OperationLog({ module: '滤清器类型管理', action: 'delete' })
@@ -127,9 +144,12 @@ export class FilterTypesController {
   @OperationLog({ module: '滤清器类型管理', action: 'delete' })
   @ApiOperation({ summary: '批量删除滤清器类型' })
   @ApiBody({ type: BatchDeleteFilterTypesDto })
-  @ApiResponse({ status: 200, description: '批量删除成功' })
+  @ApiResponse({
+    status: 200,
+    description: '批量删除成功，affected 为实际删除数量',
+  })
   async batchDelete(@Body() dto: BatchDeleteFilterTypesDto) {
-    await this.filterTypesService.removeMany(dto.ids);
-    return ResponseUtil.deleted(null, '滤清器类型批量删除成功');
+    const affected = await this.filterTypesService.removeMany(dto.ids);
+    return ResponseUtil.deleted({ affected }, '滤清器类型批量删除成功');
   }
 }

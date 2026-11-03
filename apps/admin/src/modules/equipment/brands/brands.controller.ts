@@ -135,6 +135,23 @@ export class BrandsController {
     return ResponseUtil.updated(data, '热门品牌状态配置成功');
   }
 
+  @Post(':id/restore')
+  @RequirePermissions(EQUIPMENT_BRAND_PERMISSIONS.UPDATE)
+  @OperationLog({ module: '设备品牌管理', action: 'update' })
+  @ApiOperation({ summary: '恢复品牌（撤销软删除）' })
+  @ApiResponse({
+    status: 200,
+    description: '品牌恢复成功',
+    type: BrandResponseDto,
+  })
+  async restore(
+    @Param('id') id: string,
+    @CurrentUser() user: { userId?: string },
+  ) {
+    const data = await this.brandsService.restore(id, user?.userId);
+    return ResponseUtil.updated(data, '品牌恢复成功');
+  }
+
   @Delete(':id')
   @RequirePermissions(EQUIPMENT_BRAND_PERMISSIONS.DELETE)
   @OperationLog({ module: '设备品牌管理', action: 'delete' })
@@ -150,9 +167,12 @@ export class BrandsController {
   @OperationLog({ module: '设备品牌管理', action: 'delete' })
   @ApiOperation({ summary: '批量删除品牌' })
   @ApiBody({ type: BatchDeleteBrandsDto })
-  @ApiResponse({ status: 200, description: '批量删除成功' })
+  @ApiResponse({
+    status: 200,
+    description: '批量删除成功，affected 为实际删除数量',
+  })
   async batchDelete(@Body() dto: BatchDeleteBrandsDto) {
-    await this.brandsService.removeMany(dto.ids);
-    return ResponseUtil.deleted(null, '品牌批量删除成功');
+    const affected = await this.brandsService.removeMany(dto.ids);
+    return ResponseUtil.deleted({ affected }, '品牌批量删除成功');
   }
 }

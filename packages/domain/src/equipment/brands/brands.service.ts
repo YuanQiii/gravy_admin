@@ -1,4 +1,8 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { plainToInstance } from 'class-transformer';
 import { Prisma } from '@prisma/client';
@@ -175,11 +179,66 @@ export class BrandsService extends BaseService {
     );
   }
 
-  async removeMany(ids: string[]): Promise<void> {
-    await this.prisma.equipmentBrand.updateMany({
+  async removeMany(ids: string[]): Promise<number> {
+    const result = await this.prisma.equipmentBrand.updateMany({
       where: { brandId: { in: ids }, deletedAt: null },
       data: { deletedAt: new Date() },
     });
+    return result.count;
+  }
+
+  /**
+   * 恢复软删除品牌。软删行仍占用 `name` / `slug` 唯一索引，恢复前
+   * 复核活跃冲突（防止人工改数据绕过应用层校验）。
+   */
+  async restore(
+    brandId: string,
+    updatedById?: string,
+  ): Promise<BrandResponseDto> {
+    const existing = await this.prisma.equipmentBrand.findUnique({
+      where: { brandId },
+    });
+    if (!existing) {
+      throw new NotFoundException('EQUIPMENT_BRAND_NOT_FOUND');
+    }
+    if (!existing.deletedAt) {
+      throw new ConflictException('EQUIPMENT_BRAND_NOT_DELETED');
+    }
+
+    await this.softDelete.assertUniqueActive(
+      this.prisma.equipmentBrand,
+      'name',
+      existing.name,
+      {
+        errorPrefix: 'EQUIPMENT_BRAND_NAME',
+        excludeIdField: 'brandId',
+        excludeIdValue: brandId,
+      },
+    );
+    if (existing.slug) {
+      await this.softDelete.assertUniqueActive(
+        this.prisma.equipmentBrand,
+        'slug',
+        existing.slug,
+        {
+          errorPrefix: 'EQUIPMENT_BRAND_SLUG',
+          excludeIdField: 'brandId',
+          excludeIdValue: brandId,
+        },
+      );
+    }
+
+    try {
+      const brand = await this.prisma.equipmentBrand.update({
+        where: { brandId },
+        data: { deletedAt: null, updatedById: updatedById ?? null },
+      });
+      return plainToInstance(BrandResponseDto, brand, {
+        excludeExtraneousValues: true,
+      });
+    } catch (error) {
+      this.rethrowUniqueError(error);
+    }
   }
 
   /**

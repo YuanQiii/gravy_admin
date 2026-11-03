@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-return */
+import { ConflictException, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService, SoftDeleteService, VisibilityOpts } from '@gvray/core';
 import { BrandsService } from './brands.service';
@@ -28,6 +29,88 @@ function createService(prisma: any) {
   );
 }
 
+describe('BrandsService.restore', () => {
+  it('品牌不存在 → 404', async () => {
+    const prisma = createPrismaMock();
+    prisma.equipmentBrand.findUnique.mockResolvedValue(null);
+    const service = createService(prisma);
+
+    await expect(service.restore('b-1')).rejects.toThrow(NotFoundException);
+  });
+
+  it('品牌未软删 → 409', async () => {
+    const prisma = createPrismaMock();
+    prisma.equipmentBrand.findUnique.mockResolvedValue({
+      brandId: 'b-1',
+      name: 'Bosch',
+      slug: null,
+      deletedAt: null,
+    });
+    const service = createService(prisma);
+
+    await expect(service.restore('b-1')).rejects.toThrow(ConflictException);
+    expect(prisma.equipmentBrand.update).not.toHaveBeenCalled();
+  });
+
+  it('name 仍被活跃品牌占用 → 409 DUPLICATED', async () => {
+    const prisma = createPrismaMock();
+    prisma.equipmentBrand.findUnique.mockResolvedValue({
+      brandId: 'b-1',
+      name: 'Bosch',
+      slug: null,
+      deletedAt: new Date(),
+    });
+    prisma.equipmentBrand.findFirst.mockResolvedValue({ id: 2 });
+    const service = createService(prisma);
+
+    await expect(service.restore('b-1')).rejects.toThrow(
+      'EQUIPMENT_BRAND_NAME_DUPLICATED',
+    );
+  });
+
+  it('成功恢复：清空 deletedAt，name/slug 均排除自身校验', async () => {
+    const prisma = createPrismaMock();
+    prisma.equipmentBrand.findUnique.mockResolvedValue({
+      brandId: 'b-1',
+      name: 'Bosch',
+      slug: 'bosch',
+      deletedAt: new Date(),
+    });
+    prisma.equipmentBrand.findFirst.mockResolvedValue(null);
+    prisma.equipmentBrand.update.mockResolvedValue({
+      brandId: 'b-1',
+      name: 'Bosch',
+      slug: 'bosch',
+      deletedAt: null,
+    });
+    const service = createService(prisma);
+
+    const result = await service.restore('b-1', 'u-1');
+
+    expect(prisma.equipmentBrand.findFirst).toHaveBeenNthCalledWith(1, {
+      where: {
+        name: 'Bosch',
+        NOT: { brandId: 'b-1' },
+        deletedAt: null,
+      },
+      select: { id: true },
+    });
+    // assertUniqueActive 每个键查两次（活跃 / 软删），slug 是第 3 次调用。
+    expect(prisma.equipmentBrand.findFirst).toHaveBeenNthCalledWith(3, {
+      where: {
+        slug: 'bosch',
+        NOT: { brandId: 'b-1' },
+        deletedAt: null,
+      },
+      select: { id: true },
+    });
+    expect(prisma.equipmentBrand.update).toHaveBeenCalledWith({
+      where: { brandId: 'b-1' },
+      data: { deletedAt: null, updatedById: 'u-1' },
+    });
+    expect(result.brandId).toBe('b-1');
+  });
+});
 
 describe('BrandsService.findHot 可见性与排序', () => {
   const rows: HotRankBrand[] = [

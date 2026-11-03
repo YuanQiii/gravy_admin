@@ -99,6 +99,23 @@ export class CatalogsController {
     return ResponseUtil.updated(data, '目录更新成功');
   }
 
+  @Post(':id/restore')
+  @RequirePermissions(EQUIPMENT_CATALOG_PERMISSIONS.UPDATE)
+  @OperationLog({ module: '设备目录管理', action: 'update' })
+  @ApiOperation({ summary: '恢复设备目录（撤销软删除）' })
+  @ApiResponse({
+    status: 200,
+    description: '目录恢复成功',
+    type: CatalogResponseDto,
+  })
+  async restore(
+    @Param('id') id: string,
+    @CurrentUser() user: { userId?: string },
+  ) {
+    const data = await this.catalogsService.restore(id, user?.userId);
+    return ResponseUtil.updated(data, '目录恢复成功');
+  }
+
   @Delete(':id')
   @RequirePermissions(EQUIPMENT_CATALOG_PERMISSIONS.DELETE)
   @OperationLog({ module: '设备目录管理', action: 'delete' })
@@ -114,9 +131,12 @@ export class CatalogsController {
   @OperationLog({ module: '设备目录管理', action: 'delete' })
   @ApiOperation({ summary: '批量删除设备目录' })
   @ApiBody({ type: BatchDeleteCatalogsDto })
-  @ApiResponse({ status: 200, description: '批量删除成功' })
+  @ApiResponse({
+    status: 200,
+    description: '批量删除成功，affected 为实际删除数量',
+  })
   async batchDelete(@Body() dto: BatchDeleteCatalogsDto) {
-    await this.catalogsService.removeMany(dto.ids);
-    return ResponseUtil.deleted(null, '目录批量删除成功');
+    const affected = await this.catalogsService.removeMany(dto.ids);
+    return ResponseUtil.deleted({ affected }, '目录批量删除成功');
   }
 }

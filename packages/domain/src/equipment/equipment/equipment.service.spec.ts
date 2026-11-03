@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-return, @typescript-eslint/require-await */
 import {
   BadRequestException,
+  ConflictException,
   NotFoundException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -208,4 +209,82 @@ describe('EquipmentService.attachFilters', () => {
   });
 });
 
+describe('EquipmentService.removeMany', () => {
+  it('返回 updateMany 的实际影响行数', async () => {
+    const prisma = createPrismaMock();
+    prisma.equipment.updateMany.mockResolvedValue({ count: 2 });
+    const service = createService(prisma);
 
+    await expect(service.removeMany(['e-1', 'e-2', 'e-3'])).resolves.toBe(2);
+  });
+});
+
+describe('EquipmentService.restore', () => {
+  it('记录不存在 → 404', async () => {
+    const prisma = createPrismaMock();
+    prisma.equipment.findUnique.mockResolvedValue(null);
+    const service = createService(prisma);
+
+    await expect(service.restore('e-1')).rejects.toThrow(NotFoundException);
+  });
+
+  it('记录未软删 → 409，不做恢复写入', async () => {
+    const prisma = createPrismaMock();
+    prisma.equipment.findUnique.mockResolvedValue({
+      equipmentId: 'e-1',
+      deletedAt: null,
+    });
+    const service = createService(prisma);
+
+    await expect(service.restore('e-1')).rejects.toThrow(ConflictException);
+    expect(prisma.equipment.update).not.toHaveBeenCalled();
+  });
+
+  it('复合唯一键存在活跃冲突 → 409', async () => {
+    const prisma = createPrismaMock();
+    prisma.equipment.findUnique.mockResolvedValue({
+      equipmentId: 'e-1',
+      brandName: 'Bosch',
+      model: 'X200',
+      deletedAt: new Date(),
+    });
+    prisma.equipment.findFirst.mockResolvedValue({ equipmentId: 'e-2' });
+    const service = createService(prisma);
+
+    await expect(service.restore('e-1')).rejects.toThrow(ConflictException);
+    expect(prisma.equipment.findFirst.mock.calls[0][0].where).toEqual({
+      brandName: 'Bosch',
+      model: 'X200',
+      NOT: { equipmentId: 'e-1' },
+      deletedAt: null,
+    });
+  });
+
+  it('成功恢复：清空 deletedAt 并写 updatedById', async () => {
+    const prisma = createPrismaMock();
+    prisma.equipment.findUnique.mockResolvedValue({
+      equipmentId: 'e-1',
+      brandName: 'Bosch',
+      model: 'X200',
+      status: 'enabled',
+      deletedAt: new Date(),
+    });
+    prisma.equipment.findFirst.mockResolvedValue(null);
+    prisma.equipment.update.mockResolvedValue({
+      equipmentId: 'e-1',
+      brandName: 'Bosch',
+      model: 'X200',
+      status: 'enabled',
+      deletedAt: null,
+    });
+    const service = createService(prisma);
+
+    const result = await service.restore('e-1', 'u-1');
+
+    expect(prisma.equipment.update).toHaveBeenCalledWith({
+      where: { equipmentId: 'e-1' },
+      data: { deletedAt: null, updatedById: 'u-1' },
+    });
+    expect(result.equipmentId).toBe('e-1');
+  });
+});

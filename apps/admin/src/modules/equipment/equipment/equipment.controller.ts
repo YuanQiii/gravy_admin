@@ -111,15 +111,35 @@ export class EquipmentController {
     return ResponseUtil.deleted(null, '设备档案删除成功');
   }
 
+  @Post(':id/restore')
+  @RequirePermissions(EQUIPMENT_PERMISSIONS.UPDATE)
+  @OperationLog({ module: '设备档案管理', action: 'update' })
+  @ApiOperation({ summary: '恢复设备档案（撤销软删除）' })
+  @ApiResponse({
+    status: 200,
+    description: '设备档案恢复成功',
+    type: EquipmentResponseDto,
+  })
+  async restore(
+    @Param('id') id: string,
+    @CurrentUser() user: { userId?: string },
+  ) {
+    const data = await this.equipmentService.restore(id, user?.userId);
+    return ResponseUtil.updated(data, '设备档案恢复成功');
+  }
+
   @Post('batch-delete')
   @RequirePermissions(EQUIPMENT_PERMISSIONS.DELETE)
   @OperationLog({ module: '设备档案管理', action: 'delete' })
   @ApiOperation({ summary: '批量删除设备档案' })
   @ApiBody({ type: BatchDeleteEquipmentDto })
-  @ApiResponse({ status: 200, description: '批量删除成功' })
+  @ApiResponse({
+    status: 200,
+    description: '批量删除成功，affected 为实际删除数量',
+  })
   async batchDelete(@Body() dto: BatchDeleteEquipmentDto) {
-    await this.equipmentService.removeMany(dto.ids);
-    return ResponseUtil.deleted(null, '设备档案批量删除成功');
+    const affected = await this.equipmentService.removeMany(dto.ids);
+    return ResponseUtil.deleted({ affected }, '设备档案批量删除成功');
   }
 
   @Post(':id/filters')
@@ -148,6 +168,7 @@ export class EquipmentController {
 
   @Get(':id/filters')
   @RequirePermissions(EQUIPMENT_PERMISSIONS.VIEW)
+  @OperationLog({ module: '设备档案管理', action: 'view' })
   @ApiOperation({ summary: '获取设备关联的滤清器列表' })
   @ApiResponse({
     status: 200,
@@ -159,4 +180,3 @@ export class EquipmentController {
     return ResponseUtil.found(filters, '获取设备滤清器列表成功');
   }
 }
-  @OperationLog({ module: '设备档案管理', action: 'view' })

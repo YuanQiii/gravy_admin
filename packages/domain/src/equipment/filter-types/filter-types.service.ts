@@ -1,4 +1,8 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { plainToInstance } from 'class-transformer';
 import { Prisma } from '@prisma/client';
@@ -164,11 +168,64 @@ export class FilterTypesService extends BaseService {
     );
   }
 
-  async removeMany(ids: string[]): Promise<void> {
-    await this.prisma.filterType.updateMany({
+  async removeMany(ids: string[]): Promise<number> {
+    const result = await this.prisma.filterType.updateMany({
       where: { filterTypeId: { in: ids }, deletedAt: null },
       data: { deletedAt: new Date() },
     });
+    return result.count;
+  }
+
+  /**
+   * 恢复软删除滤清器类型。软删行仍占用 `name` / `code` 唯一索引，恢复前
+   * 复核活跃冲突（防止人工改数据绕过应用层校验）。
+   */
+  async restore(
+    filterTypeId: string,
+    updatedById?: string,
+  ): Promise<FilterTypeResponseDto> {
+    const existing = await this.prisma.filterType.findUnique({
+      where: { filterTypeId },
+    });
+    if (!existing) {
+      throw new NotFoundException('EQUIPMENT_FILTER_TYPE_NOT_FOUND');
+    }
+    if (!existing.deletedAt) {
+      throw new ConflictException('EQUIPMENT_FILTER_TYPE_NOT_DELETED');
+    }
+
+    await this.softDelete.assertUniqueActive(
+      this.prisma.filterType,
+      'name',
+      existing.name,
+      {
+        errorPrefix: 'EQUIPMENT_FILTER_TYPE_NAME',
+        excludeIdField: 'filterTypeId',
+        excludeIdValue: filterTypeId,
+      },
+    );
+    await this.softDelete.assertUniqueActive(
+      this.prisma.filterType,
+      'code',
+      existing.code,
+      {
+        errorPrefix: 'EQUIPMENT_FILTER_TYPE_CODE',
+        excludeIdField: 'filterTypeId',
+        excludeIdValue: filterTypeId,
+      },
+    );
+
+    try {
+      const filterType = await this.prisma.filterType.update({
+        where: { filterTypeId },
+        data: { deletedAt: null, updatedById: updatedById ?? null },
+      });
+      return plainToInstance(FilterTypeResponseDto, filterType, {
+        excludeExtraneousValues: true,
+      });
+    } catch (error) {
+      this.rethrowUniqueError(error);
+    }
   }
 
   /**
@@ -181,6 +238,27 @@ export class FilterTypesService extends BaseService {
       select: { filterTypeId: true, name: true, code: true, sortOrder: true },
       orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
     });
+  }
+
+  ): Promise<void> {
+    const checked = await Promise.all(
+      filterTypes.map(async (filterType) => ({
+        code: filterType.code,
+        count: await this.prisma.filter.count({
+          where: { typeName: filterType.code, deletedAt: null },
+        }),
+      })),
+    );
+    const referenced = checked.filter((row) => row.count > 0);
+    if (referenced.length > 0) {
+      const detail = referenced
+        .map(
+          (row) =>
+            `code "${row.code}" referenced by ${row.count} active filter(s)`,
+        )
+        .join('; ');
+      throw new ConflictException(`EQUIPMENT_FILTER_TYPE_IN_USE: ${detail}`);
+    }
   }
 
   /**
