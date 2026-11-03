@@ -1,0 +1,110 @@
+/* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-return */
+import { ConfigService } from '@nestjs/config';
+import { PrismaService, SoftDeleteService, VisibilityOpts } from '@gvray/core';
+import { BrandsService } from './brands.service';
+import { HotBrandCandidateSource } from './hot-candidate-source';
+import { HotRankBrand } from './hot-ranking';
+
+/**
+ * 字典类实体的 restore 契约：软删行恢复前要复核 name/slug 的活跃冲突。
+ */
+function createPrismaMock() {
+  const prisma: any = {
+    equipmentBrand: {
+      findUnique: jest.fn(),
+      findFirst: jest.fn(),
+      update: jest.fn(),
+    },
+  };
+  return prisma;
+}
+
+function createService(prisma: any) {
+  return new BrandsService(
+    prisma as PrismaService,
+    {} as ConfigService,
+    new SoftDeleteService(prisma as PrismaService),
+    {} as HotBrandCandidateSource,
+  );
+}
+
+
+describe('BrandsService.findHot 可见性与排序', () => {
+  const rows: HotRankBrand[] = [
+    {
+      brandId: 'hot',
+      name: '热门品牌',
+      isHot: true,
+      hotOrder: 0,
+      createdAt: new Date('2026-01-01T00:00:00Z'),
+    },
+    {
+      brandId: 'disabled',
+      name: '禁用品牌',
+      isHot: false,
+      hotOrder: null,
+      createdAt: new Date('2026-01-02T00:00:00Z'),
+    },
+    {
+      brandId: 'plain',
+      name: '普通品牌',
+      isHot: false,
+      hotOrder: null,
+      createdAt: new Date('2026-01-03T00:00:00Z'),
+    },
+  ];
+  const deviceCounts = new Map([
+    ['hot', 5],
+    ['plain', 10],
+    ['disabled', 0],
+  ]);
+
+  function createHotService(seen: VisibilityOpts[]) {
+    const prisma = createPrismaMock();
+    const source: HotBrandCandidateSource = {
+      fetchCandidates: (opts) => {
+        seen.push(opts);
+        return Promise.resolve({ brands: rows, deviceCounts });
+      },
+    };
+    return new BrandsService(
+      prisma as PrismaService,
+      {} as ConfigService,
+      new SoftDeleteService(prisma as PrismaService),
+      source,
+    );
+  }
+
+  it('默认匿名视图：向候选源传 anonymous，排序输出不变', async () => {
+    const seen: VisibilityOpts[] = [];
+    const service = createHotService(seen);
+
+    const result = await service.findHot({ limit: 3 });
+
+    expect(seen).toEqual([{ visibility: 'anonymous' }]);
+    expect(result.map((row) => row.brandId)).toEqual([
+      'hot',
+      'plain',
+      'disabled',
+    ]);
+  });
+
+  it('admin 视图：向候选源传 admin，排序结果与匿名视图一致', async () => {
+    const seen: VisibilityOpts[] = [];
+    const service = createHotService(seen);
+
+    const anonymousResult = await service.findHot({ limit: 3 });
+    const adminResult = await service.findHot(
+      { limit: 3 },
+      { visibility: 'admin' },
+    );
+
+    expect(seen).toEqual([
+      { visibility: 'anonymous' },
+      { visibility: 'admin' },
+    ]);
+    expect(adminResult.map((row) => row.brandId)).toEqual(
+      anonymousResult.map((row) => row.brandId),
+    );
+  });
+});

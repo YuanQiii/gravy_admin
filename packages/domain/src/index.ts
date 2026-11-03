@@ -69,6 +69,7 @@ export { CreateEquipmentDto } from './equipment/equipment/dto/create-equipment.d
 export { UpdateEquipmentDto } from './equipment/equipment/dto/update-equipment.dto';
 export { QueryEquipmentDto } from './equipment/equipment/dto/query-equipment.dto';
 export { EquipmentResponseDto } from './equipment/equipment/dto/equipment-response.dto';
+export { EquipmentLinkedFilterResponseDto } from './equipment/equipment/dto/equipment-linked-filter-response.dto';
 export { BatchDeleteEquipmentDto } from './equipment/equipment/dto/batch-delete-equipment.dto';
 export { AttachFiltersDto } from './equipment/equipment/dto/attach-filters.dto';
 

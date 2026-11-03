@@ -26,6 +26,7 @@ import {
   HotBrandQueryDto,
   HotStatusBrandsDto,
 } from '@gvray/domain';
+import { ApiEquipmentPaginatedResponse } from '../equipment-paginated-response.decorator';
 import { RequirePermissions, OperationLog, CurrentUser, ResponseUtil, EQUIPMENT_BRAND_PERMISSIONS, EQUIPMENT_HOT_BRAND_PERMISSIONS, AccessGuard } from '@gvray/core';
 
 
@@ -62,7 +63,7 @@ export class BrandsController {
   @RequirePermissions(EQUIPMENT_BRAND_PERMISSIONS.VIEW)
   @OperationLog({ module: '设备品牌管理', action: 'view' })
   @ApiOperation({ summary: '获取品牌列表' })
-  @ApiResponse({ status: 200, description: '获取品牌列表成功' })
+  @ApiEquipmentPaginatedResponse(BrandResponseDto, '获取品牌列表成功')
   async findAll(@Query() query: QueryBrandDto) {
     const pageData = await this.brandsService.findAll(query);
     return ResponseUtil.paginated(pageData, '获取品牌列表成功');
@@ -76,11 +77,14 @@ export class BrandsController {
   @OperationLog({ module: '设备品牌管理', action: 'view' })
   @ApiOperation({
     summary: '获取热门品牌列表',
-    description: '运营标记优先、未标记按生效设备数补足',
+    description:
+      '管理视图：包含禁用品牌（运营可见全量）；公开视图（mall）仅含启用品牌。排序规则两种视图一致：运营标记优先、未标记按生效设备数补足',
   })
   @ApiResponse({ status: 200, description: '获取热门品牌列表成功' })
   async findHot(@Query() query: HotBrandQueryDto) {
-    const data = await this.brandsService.findHot(query);
+    const data = await this.brandsService.findHot(query, {
+      visibility: 'admin',
+    });
     return ResponseUtil.found(data, '获取热门品牌列表成功');
   }
 

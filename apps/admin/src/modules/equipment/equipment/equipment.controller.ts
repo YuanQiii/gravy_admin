@@ -22,9 +22,11 @@ import {
   UpdateEquipmentDto,
   QueryEquipmentDto,
   EquipmentResponseDto,
+  FilterResponseDto,
   BatchDeleteEquipmentDto,
   AttachFiltersDto,
 } from '@gvray/domain';
+import { ApiEquipmentPaginatedResponse } from '../equipment-paginated-response.decorator';
 import { RequirePermissions, OperationLog, CurrentUser, ResponseUtil, EQUIPMENT_PERMISSIONS, AccessGuard } from '@gvray/core';
 
 
@@ -61,7 +63,7 @@ export class EquipmentController {
   @RequirePermissions(EQUIPMENT_PERMISSIONS.VIEW)
   @OperationLog({ module: '设备档案管理', action: 'view' })
   @ApiOperation({ summary: '获取设备档案列表' })
-  @ApiResponse({ status: 200, description: '获取设备档案列表成功' })
+  @ApiEquipmentPaginatedResponse(EquipmentResponseDto, '获取设备档案列表成功')
   async findAll(@Query() query: QueryEquipmentDto) {
     const pageData = await this.equipmentService.findAll(query);
     return ResponseUtil.paginated(pageData, '获取设备档案列表成功');
@@ -147,9 +149,14 @@ export class EquipmentController {
   @Get(':id/filters')
   @RequirePermissions(EQUIPMENT_PERMISSIONS.VIEW)
   @ApiOperation({ summary: '获取设备关联的滤清器列表' })
-  @ApiResponse({ status: 200, description: '获取设备滤清器列表成功' })
+  @ApiResponse({
+    status: 200,
+    description: '获取设备滤清器列表成功',
+    type: [FilterResponseDto],
+  })
   async listFilters(@Param('id') id: string) {
     const filters = await this.equipmentService.listFilters(id);
     return ResponseUtil.found(filters, '获取设备滤清器列表成功');
   }
 }
+  @OperationLog({ module: '设备档案管理', action: 'view' })

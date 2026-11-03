@@ -1,5 +1,5 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { IsOptional, IsString, MaxLength } from 'class-validator';
+import { IsOptional, IsString, IsIn, MaxLength } from 'class-validator';
 import { PaginationSortDto } from '@gvray/core';
 import { SortWhitelist } from '@gvray/core';
 
@@ -53,5 +53,6 @@ export class QueryEquipmentDto extends PaginationSortDto {
   })
   @IsOptional()
   @IsString()
+  @IsIn(['enabled', 'disabled'])
   status?: string;
 }

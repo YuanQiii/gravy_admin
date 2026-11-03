@@ -24,6 +24,7 @@ import {
   CatalogResponseDto,
   BatchDeleteCatalogsDto,
 } from '@gvray/domain';
+import { ApiEquipmentPaginatedResponse } from '../equipment-paginated-response.decorator';
 import { RequirePermissions, OperationLog, CurrentUser, ResponseUtil, EQUIPMENT_CATALOG_PERMISSIONS, AccessGuard } from '@gvray/core';
 
 
@@ -60,7 +61,7 @@ export class CatalogsController {
   @RequirePermissions(EQUIPMENT_CATALOG_PERMISSIONS.VIEW)
   @OperationLog({ module: '设备目录管理', action: 'view' })
   @ApiOperation({ summary: '获取设备目录列表' })
-  @ApiResponse({ status: 200, description: '获取设备目录列表成功' })
+  @ApiEquipmentPaginatedResponse(CatalogResponseDto, '获取设备目录列表成功')
   async findAll(@Query() query: QueryCatalogDto) {
     const pageData = await this.catalogsService.findAll(query);
     return ResponseUtil.paginated(pageData, '获取设备目录列表成功');

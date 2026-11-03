@@ -103,7 +103,7 @@ export class BrandsService extends BaseService {
       where: { brandId },
     });
     if (!brand || brand.deletedAt) {
-      throw new NotFoundException('品牌不存在');
+      throw new NotFoundException('EQUIPMENT_BRAND_NOT_FOUND');
     }
     this.assertVisible(brand, opts);
     return plainToInstance(BrandResponseDto, brand, {
@@ -120,7 +120,7 @@ export class BrandsService extends BaseService {
       where: { brandId },
     });
     if (!existing || existing.deletedAt) {
-      throw new NotFoundException('品牌不存在');
+      throw new NotFoundException('EQUIPMENT_BRAND_NOT_FOUND');
     }
 
     if (dto.name && dto.name !== existing.name) {
@@ -166,7 +166,7 @@ export class BrandsService extends BaseService {
       where: { brandId },
     });
     if (!existing || existing.deletedAt) {
-      throw new NotFoundException('品牌不存在');
+      throw new NotFoundException('EQUIPMENT_BRAND_NOT_FOUND');
     }
     await this.softDelete.softDelete(
       this.prisma.equipmentBrand,
@@ -208,17 +208,21 @@ export class BrandsService extends BaseService {
   }
 
   /**
-   * 公开热门品牌列表：候选品牌与生效设备数经 `HotBrandCandidateSource`
+   * 热门品牌列表：默认按匿名（公开）可见性过滤启用品牌；admin 传入
+   * `{ visibility: 'admin' }` 可包含禁用品牌（排序规则不变）。
+   * 候选品牌与生效设备数经 `HotBrandCandidateSource`
    * 取出（两段受限查询，候选量受 `HOT_BRAND_CANDIDATE_CAP` 约束——只截断
    * 候选量、不改对外结果），随后交由纯函数 rankHotBrands 合并排序。
    * 排序不变量只存在于 hot-ranking.ts，本方法不复述排序逻辑。
    */
-  async findHot(query: HotBrandQueryDto): Promise<HotBrandResponseDto[]> {
+  async findHot(
+    query: HotBrandQueryDto,
+    opts: VisibilityOpts = { visibility: 'anonymous' },
+  ): Promise<HotBrandResponseDto[]> {
     const limit = query.limit ?? 8;
-    const anonymous: VisibilityOpts = { visibility: 'anonymous' };
 
     const { brands, deviceCounts } =
-      await this.hotCandidateSource.fetchCandidates(anonymous);
+      await this.hotCandidateSource.fetchCandidates(opts);
 
     const ranked = rankHotBrands(brands, deviceCounts, limit);
     return plainToInstance(HotBrandResponseDto, ranked, {

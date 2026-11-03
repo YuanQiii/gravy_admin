@@ -1,5 +1,10 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { IsArray, ArrayNotEmpty, IsString } from 'class-validator';
+import {
+  IsArray,
+  ArrayNotEmpty,
+  ArrayMaxSize,
+  IsString,
+} from 'class-validator';
 
 export class AttachFiltersDto {
   @ApiProperty({
@@ -8,6 +13,7 @@ export class AttachFiltersDto {
   })
   @IsArray()
   @ArrayNotEmpty()
+  @ArrayMaxSize(100)
   @IsString({ each: true })
   filterIds: string[];
 }

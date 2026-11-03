@@ -84,10 +84,14 @@ export class CatalogsService extends BaseService {
     query: QueryCatalogDto,
     opts?: VisibilityOpts,
   ): Promise<PaginationData<CatalogResponseDto>> {
-    const where = this.buildWhere({
-      contains: { name: query.name },
-      equals: { status: query.status, code: query.code },
-    });
+    const where = this.buildWhere(
+      {
+        contains: { name: query.name },
+        equals: { status: query.status, code: query.code },
+      },
+      // 加权排序用 ILIKE（大小写不敏感），count 必须同源
+      { containsInsensitive: true },
+    );
     where.deletedAt = null;
     this.applyVisibility(where, opts);
 
@@ -159,7 +163,7 @@ export class CatalogsService extends BaseService {
       where: { catalogId },
     });
     if (!catalog || catalog.deletedAt) {
-      throw new NotFoundException('目录不存在');
+      throw new NotFoundException('EQUIPMENT_CATALOG_NOT_FOUND');
     }
     this.assertVisible(catalog, opts);
     return plainToInstance(CatalogResponseDto, catalog, {
@@ -176,7 +180,7 @@ export class CatalogsService extends BaseService {
       where: { catalogId },
     });
     if (!existing || existing.deletedAt) {
-      throw new NotFoundException('目录不存在');
+      throw new NotFoundException('EQUIPMENT_CATALOG_NOT_FOUND');
     }
 
     if (dto.name && dto.name !== existing.name) {
@@ -222,7 +226,7 @@ export class CatalogsService extends BaseService {
       where: { catalogId },
     });
     if (!existing || existing.deletedAt) {
-      throw new NotFoundException('目录不存在');
+      throw new NotFoundException('EQUIPMENT_CATALOG_NOT_FOUND');
     }
     await this.softDelete.softDelete(
       this.prisma.equipmentCatalog,

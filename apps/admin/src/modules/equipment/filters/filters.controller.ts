@@ -24,6 +24,7 @@ import {
   FilterResponseDto,
   BatchDeleteFiltersDto,
 } from '@gvray/domain';
+import { ApiEquipmentPaginatedResponse } from '../equipment-paginated-response.decorator';
 import { RequirePermissions, OperationLog, CurrentUser, ResponseUtil, EQUIPMENT_FILTER_PERMISSIONS, AccessGuard } from '@gvray/core';
 
 
@@ -60,7 +61,7 @@ export class FiltersController {
   @RequirePermissions(EQUIPMENT_FILTER_PERMISSIONS.VIEW)
   @OperationLog({ module: '滤清器管理', action: 'view' })
   @ApiOperation({ summary: '获取滤清器列表' })
-  @ApiResponse({ status: 200, description: '获取滤清器列表成功' })
+  @ApiEquipmentPaginatedResponse(FilterResponseDto, '获取滤清器列表成功')
   async findAll(@Query() query: QueryFilterDto) {
     const pageData = await this.filtersService.findAll(query);
     return ResponseUtil.paginated(pageData, '获取滤清器列表成功');

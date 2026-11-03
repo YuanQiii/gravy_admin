@@ -6,7 +6,7 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { plainToInstance } from 'class-transformer';
-import { Prisma, Filter } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 import { PrismaService, BaseService, VisibilityOpts, isB2cVisibility, SoftDeleteService, PaginationData, isEquipmentEngineEnergy } from '@gvray/core';
 
 
@@ -18,7 +18,9 @@ import { CreateEquipmentDto } from './dto/create-equipment.dto';
 import { UpdateEquipmentDto } from './dto/update-equipment.dto';
 import { QueryEquipmentDto } from './dto/query-equipment.dto';
 import { EquipmentResponseDto } from './dto/equipment-response.dto';
+import { EquipmentLinkedFilterResponseDto } from './dto/equipment-linked-filter-response.dto';
 import { FilterResponseDto } from '../filters/dto/filter-response.dto';
+import { ACTIVE_FILTER_WHERE } from '../filters/active-filter';
 
 /**
  * 设备档案错误码前缀（复合唯一约束 [brandName, model] 兜底）。
@@ -264,9 +266,14 @@ export class EquipmentService extends BaseService {
       where: { equipmentId },
       include: {
         equipmentFilters: {
-          // B2C 浏览域（anonymous / b2c）仅看到关联的 enabled 滤清器；
-          // 管理域登录用户看全量。
-          ...(isB2c ? { where: { filter: { status: 'enabled' } } } : {}),
+          // 读路径不返回已软删的关联；B2C 浏览域（anonymous / b2c）
+          // 额外只看到 enabled 滤清器，管理域保留全量状态。
+          where: {
+            deletedAt: null,
+            filter: isB2c
+              ? { status: 'enabled', deletedAt: null }
+              : { deletedAt: null },
+          },
           include: { filter: true },
         },
       },
@@ -280,14 +287,14 @@ export class EquipmentService extends BaseService {
       EquipmentResponseDto,
       {
         ...rest,
-        // 嵌套 filter 含 Prisma Decimal，须先过 FilterResponseDto（@Type(() => Number)）
+        // 嵌套 filter 含 Prisma Decimal，须先过 DTO（@Type(() => Number)）
         // 否则 class-transformer 以 Decimal 构造器重建实例时抛 Invalid argument。
-        equipmentFilters: equipmentFilters.map((ef) => ({
-          ...ef,
-          filter: plainToInstance(FilterResponseDto, ef.filter, {
+        // 只映射滤清器业务字段，不展开 Prisma equipmentFilter 原始对象。
+        equipmentFilters: equipmentFilters.map((ef) =>
+          plainToInstance(EquipmentLinkedFilterResponseDto, ef.filter, {
             excludeExtraneousValues: true,
           }),
-        })),
+        ),
       },
       { excludeExtraneousValues: true },
     );
@@ -391,19 +398,23 @@ export class EquipmentService extends BaseService {
   ): Promise<{ added: number; skipped: number }> {
     return this.prisma.$transaction(async (tx) => {
       const existing = await tx.equipmentFilter.findMany({
-        where: { equipmentId, filterId: { in: filterIds } },
+        where: { equipmentId, filterId: { in: uniqueFilterIds } },
         select: { filterId: true },
       });
-      const toAdd = filterIds.filter(
+      const toAdd = uniqueFilterIds.filter(
         (id) => !existing.some((e) => e.filterId === id),
       );
-      if (toAdd.length > 0) {
-        await tx.equipmentFilter.createMany({
-          data: toAdd.map((filterId) => ({ equipmentId, filterId })),
-          skipDuplicates: true,
-        });
-      }
-      return { added: toAdd.length, skipped: existing.length };
+      const inserted =
+        toAdd.length > 0
+          ? await tx.equipmentFilter.createMany({
+              data: toAdd.map((filterId) => ({ equipmentId, filterId })),
+              skipDuplicates: true,
+            })
+          : { count: 0 };
+      return {
+        added: inserted.count,
+        skipped: uniqueFilterIds.length - inserted.count,
+      };
     });
   }
 
@@ -413,12 +424,20 @@ export class EquipmentService extends BaseService {
     });
   }
 
-  async listFilters(equipmentId: string): Promise<Filter[]> {
+  async listFilters(equipmentId: string): Promise<FilterResponseDto[]> {
     const items = await this.prisma.equipmentFilter.findMany({
-      where: { equipmentId },
+      where: {
+        equipmentId,
+        deletedAt: null,
+        filter: { deletedAt: null },
+      },
       include: { filter: true },
     });
-    return items.map((ef) => ef.filter).filter((f): f is Filter => f !== null);
+    return items.map((ef) =>
+      plainToInstance(FilterResponseDto, ef.filter, {
+        excludeExtraneousValues: true,
+      }),
+    );
   }
 
   /**
@@ -427,7 +446,27 @@ export class EquipmentService extends BaseService {
   private async resolveBrandNameForCreate(
     brandId: string | undefined,
     brandName: string | undefined,
+    const uniqueFilterIds = [...new Set(filterIds)];
   ): Promise<string> {
+      const equipment = await tx.equipment.findUnique({
+        where: { equipmentId },
+        select: { deletedAt: true },
+      });
+      if (!equipment || equipment.deletedAt) {
+        throw new NotFoundException('EQUIPMENT_EQUIPMENT_NOT_FOUND');
+      }
+
+      const activeFilters = await tx.filter.findMany({
+        where: {
+          filterId: { in: uniqueFilterIds },
+          ...ACTIVE_FILTER_WHERE,
+        },
+        select: { filterId: true },
+      });
+      if (activeFilters.length !== uniqueFilterIds.length) {
+        throw new BadRequestException('EQUIPMENT_FILTER_NOT_AVAILABLE');
+      }
+
     if (brandId) {
       const brand = await this.prisma.equipmentBrand.findUnique({
         where: { brandId },
@@ -525,6 +564,11 @@ export class EquipmentService extends BaseService {
    * update 传 excludeEquipmentId 排除自身。活跃冲突与软删除冲突分别抛出。
    */
   private async assertCompositeUnique(
+    // 已有品牌外键时，快照必须与关联品牌保持一致；只有无外键时
+    // 才允许自定义 brandName，避免 brandId 与 brandName 指向不同品牌。
+    if (existingBrandId !== null) {
+      return existingBrandName;
+    }
     brandName: string,
     model: string,
     excludeEquipmentId?: string,
@@ -552,6 +596,10 @@ export class EquipmentService extends BaseService {
       );
     }
   }
+    // 同品牌：已有目录外键时忽略自定义 catalogName，保证快照一致。
+    if (existingCatalogId !== null) {
+      return existingCatalogName;
+    }
 
   /**
    * P2002 兜底：复合唯一约束冲突统一使用 EQUIPMENT_EQUIPMENT 前缀。

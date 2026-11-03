@@ -193,7 +193,7 @@ export class FiltersService extends BaseService {
       where: { filterId },
     });
     if (!filter || filter.deletedAt) {
-      throw new NotFoundException('滤清器不存在');
+      throw new NotFoundException('EQUIPMENT_FILTER_NOT_FOUND');
     }
     this.assertVisible(filter, opts);
     return plainToInstance(FilterResponseDto, filter, {
@@ -210,7 +210,7 @@ export class FiltersService extends BaseService {
       where: { filterId },
     });
     if (!existing || existing.deletedAt) {
-      throw new NotFoundException('滤清器不存在');
+      throw new NotFoundException('EQUIPMENT_FILTER_NOT_FOUND');
     }
 
     if (dto.typeName && dto.typeName !== existing.typeName) {
@@ -259,7 +259,7 @@ export class FiltersService extends BaseService {
       where: { filterId },
     });
     if (!existing || existing.deletedAt) {
-      throw new NotFoundException('滤清器不存在');
+      throw new NotFoundException('EQUIPMENT_FILTER_NOT_FOUND');
     }
     await this.softDelete.softDelete(this.prisma.filter, 'filterId', filterId);
   }

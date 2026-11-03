@@ -3,6 +3,7 @@ import {
   IsString,
   IsOptional,
   IsInt,
+  IsIn,
   IsNotEmpty,
   Min,
   Max,
@@ -38,6 +39,7 @@ export class CreateBrandDto {
   })
   @IsOptional()
   @IsString()
+  @IsIn(['enabled', 'disabled'])
   @MaxLength(16)
   status?: string;
 }

@@ -1,5 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Exclude, Expose, Type } from 'class-transformer';
+import { EquipmentLinkedFilterResponseDto } from './equipment-linked-filter-response.dto';
 
 /**
  * Prisma Decimal -> number（null/undefined 原样保留）。
@@ -98,8 +99,9 @@ export class EquipmentResponseDto {
 
   @ApiPropertyOptional({
     description: '关联的滤清器列表（findOne 时返回）',
-    type: 'array',
+    type: () => [EquipmentLinkedFilterResponseDto],
   })
   @Expose()
-  equipmentFilters?: any[];
+  @Type(() => EquipmentLinkedFilterResponseDto)
+  equipmentFilters?: EquipmentLinkedFilterResponseDto[];
 }
