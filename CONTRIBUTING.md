@@ -3,7 +3,7 @@
 ## 开始之前
 
 - **包管理器只用 pnpm**：`package.json` 已声明 `packageManager: pnpm@9.15.9`。不要用 npm / yarn / bun 安装或改动依赖，也不要手改 `pnpm-lock.yaml`。
-- 面向 AI 编码助手的硬规则在 [AGENTS.md](AGENTS.md)；业务术语与边界在 [CONTEXT.md](CONTEXT.md)。两份都不长，改代码前值得先扫一遍。
+- 面向 AI 编码助手的硬规则在 [AGENTS.md](AGENTS.md)，工程规范正文在 [docs/standards/](docs/standards/README.md)。改代码前值得先扫一遍。
 
 ## 环境要求
 
@@ -47,7 +47,6 @@ pnpm start:mall:dev         # Mall 应用；两个应用本地默认都是 3000�
 ## 提交前必须通过
 
 ```bash
-node scripts/check-docs.mjs                                      # 文档自检（改动文档时）
 pnpm exec tsc -p apps/admin/tsconfig.json --noEmit               # 类型检查，四个 workspace 各跑一次
 pnpm exec tsc -p apps/mall/tsconfig.json --noEmit
 pnpm exec tsc -p packages/core/tsconfig.json --noEmit
@@ -65,9 +64,9 @@ pnpm test                                                        # 单元测试
 ## 提交与 PR
 
 - 使用 conventional commits（`feat:` / `fix:` / `refactor:` / `docs:` …），**描述与正文用中文**，仅保留英文专有名词与技术术语。
-- 文档改动与代码改动放在**同一个提交**里；改完代码请对照 [AGENTS.md](AGENTS.md) 的「按需阅读与同步更新」表判断要不要同步文档。
-- [AGENTS.md](AGENTS.md)、`.agents/project/`、`docs/adr/`、`docs/experience/` 由 `CODEOWNERS` 把关，改动需经负责人评审。
+- 文档改动与代码改动放在**同一个提交**里；改完代码请对照 [AGENTS.md](AGENTS.md) 的「读什么」表判断要不要同步文档。
+- [AGENTS.md](AGENTS.md) 与 `docs/standards/` 是团队共用的生产配置，改动请在 PR 说明理由并交负责人评审。
 
 ## 需要先确认再执行的变更
 
-有若干类操作**必须先说明影响范围、取得确认，再执行**——覆盖数据库、权限数据、生成物、部署与基础设施，以及任何删除文件或重置数据的命令。**完整清单以 [AGENTS.md](AGENTS.md) 的「开发硬规则」为准**，此处刻意不复述命令名（同一份清单存两处必然漂移）。
+有若干类操作**必须先说明影响范围、取得确认，再执行**——覆盖数据库、权限数据、生成物、部署与基础设施，以及任何删除文件或重置数据的命令。**完整规则见 [AGENTS.md](AGENTS.md) 的「硬规则」与 `GIT-07`**，此处不复述命令名（同一份清单存两处必然漂移）。

@@ -16,7 +16,7 @@
 - 🔑 **多方式登录** —— 用户名、邮箱、手机号、User ID
 - 🛡️ **安全防护** —— CORS、统一异常、参数校验、日志脱敏、密码哈希
 - 🐳 **Docker 优先** —— 开发 / 测试 / 生产三套配置，支持滚动更新
-- 🤖 **AI Ready** —— 内置 `AGENTS.md` 与模块化知识库，TRAE / Claude Code / Cursor 等 AI 编程助手直接用
+- 🤖 **AI Ready** —— 内置 `AGENTS.md` 与带依据的工程规范，TRAE / Claude Code / Cursor 等 AI 编程助手直接用
 - 🎯 **规范化工程** —— ESLint、Prettier、统一响应格式、完整种子数据
 
 ## 🛠️ 技术栈
@@ -84,13 +84,9 @@ packages/
 └── domain/             # @gvray/domain：共享领域包（equipment 五件套 + inquiry，providers-only）
 
 prisma/                 # Schema + 迁移 + Seed（单一所有权，两个应用共享）
-docs/                   # 项目文档（adr/ 决策记录、experience/ 经验库）
-.agents/project/        # agent 按需语料（路由表见 AGENTS.md）
-openspec/               # 行为规格与变更流水线
+docs/standards/         # 工程规范（条款 + 依据，索引见 README.md）
 docker/                 # Docker 部署配置
 ```
-
-> 📖 [完整项目结构 →](docs/project-structure.md)
 
 ## ❓ 为什么选 GVRAY Admin
 
@@ -133,16 +129,15 @@ docker/                 # Docker 部署配置
 ## 🤖 AI 编程支持
 
 - [`AGENTS.md`](./AGENTS.md) — AI 编程助手自动加载入口（TRAE / Claude Code 等通用）
-- [`.agents/project/`](./.agents/project/) — 按需知识库（架构 / DTO / 权限 / 响应格式）
+- [`docs/standards/`](./docs/standards/README.md) — 工程规范：条款、依据、什么时候该读哪份
 
 ## 📚 文档
 
 | 位置 | 内容 |
 |:---|:---|
-| [docs/](docs/README.md) | 人向文档索引：部署 how-to、配置参考、响应格式、项目结构、ADR、经验库 |
-| [领域术语表](CONTEXT.md) | Customer / User 边界、Equipment / Filter、Inquiry 状态机、文档层术语 |
-| [行为规格与变更流水线](openspec/) | 已定稿规格在 `specs/`，在途变更在 `changes/` |
-| [.agents/project/](.agents/project/) | AI 助手的按需语料（路由表在 `AGENTS.md`） |
+| [docs/standards/](docs/standards/README.md) | 工程规范：代码 / 架构 / 测试 / 安全 / 交付 / 文档，每条条款带依据 |
+| [AGENTS.md](AGENTS.md) | Agent 入口：指路表 + 15 条硬规则 |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | 本地启动、提交约定、PR 前必须通过的检查 |
 
 ## 🌐 配套前端
 
