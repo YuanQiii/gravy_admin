@@ -2,9 +2,15 @@
 
 > 流水与证据链在 `YYYY-MM-DD.md`；本文件只留跨会话仍要用的结论。
 
-## ⚠️ 文档体系已删除（2026-12-03，未提交）
+## 体系现状（2026-12-03 重建，已提交）
 
-用户明确要求删除全部规范与文档体系。工作区已删 303 文件：`AGENTS.md` / `CLAUDE.md` / `CONTEXT.md` / `.agents/` / `docs/`（含 19 ADR + 经验库）/ `openspec/`（含 13 规格 + 46 归档）/ 3 份包级 `AGENTS.md` / `scripts/check-docs.mjs`；连带清理 `package.json` 的 `docs:check` 脚本、`.github/workflows/docs-check.yml`、CODEOWNERS 6 条规则。**当前 304 D + 2 M，未提交**。恢复：`git checkout HEAD -- <path>`（本仓 `git rm` 有清空目录缺陷，勿用）。详见 `2026-12-03.md`。
+旧的 303 文件文档体系（19 ADR / openspec 46 归档 / 经验库）当日先整体删除（`575d719`、`63f7744`），随后用 `C:\Project\提示词` 的 v4 四段式重建为三笔提交：`11ca32e` 规范（`docs/standards/` 6 份正文 + 索引）、`1f4422b` 知识（`CONTEXT.md` + `docs/project/` 5 份）、`4230690` 约束（`scripts/check-constraints.mjs` + CI `constraints` job + 快照报告 `docs/engineering/machine-constraints.md`）。
+
+- 规范条款编号：`CODE`/`ARCH`/`TEST`/`SEC`/`GIT`/`DOC`；条数与区间**只在** `docs/standards/README.md` 维护，别处不复述。
+- `AGENTS.md` 是 Agent 入口（指路 + 硬规则），不是规范正文；规范正文在 `docs/standards/`。
+- 机器约束入口：`pnpm check:constraints`（依赖落点用 TS AST 解析、文档链接、`.env` 基线、条款引用）。
+- 体系验收（40）判 **FAIL**：唯一 S0 是 CI `constraints` job 从未运行、Branch Required Checks 无权限核实；推一次 PR 即可关闭。
+- 项目侧遗留：`SEC-02` 生产 JWT 与开发同值、`SEC-03` Node 基线三处不一致（20 EOL / 22 / README >=20）、`GIT-06` CODEOWNERS 无有效规则。均只记录未修。
 
 > 下列事实从已删文档中提取，是**业务/技术事实**，仍有效；括号中原 ADR/规格编号仅为历史出处，**在仓库中已无对应文件**，勿再按路径访问。
 
