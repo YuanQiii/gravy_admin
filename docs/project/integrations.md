@@ -40,6 +40,6 @@
 
 ## 5. 待确认
 
-- 微信 `unionid` 的写入路径与用途（`Customer.unionid` 存在且唯一，但 `wechat-code2session.client.ts` 只返回 `openid`，未找到 unionid 的赋值处）。
+- 微信 `unionid` 的写入路径：`Customer.unionid` 存在且唯一，微信登录接口只返回并消费 `openid`；`unionid` 由后台客户管理写入（依据：`apps/admin/src/modules/customers/customers.service.ts` 的 `CUSTOMER_UNIONID` 与创建/更新分支），其业务用途（跨应用识别？）未找到说明。
 - 微信接口不可用时是否有降级或重试（当前实现超时即抛错，未见重试）。
 - Redis 不可用时各消费方的降级行为（只有 `RedisUnavailableError` 类型，未见统一降级策略）。

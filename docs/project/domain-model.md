@@ -48,6 +48,6 @@
 
 ## 5. 待确认
 
-- `Filter.annb` / `bynb` / `dimensionD7` / `dimensionD8` 的业务含义（未找到注释或文档；检索范围：schema、`packages/domain/src/equipment`）。
-- `Filter.compatibility` JSON 的结构与消费方（未找到读写该字段的业务代码；检索范围：`packages/domain/src`、`apps`）。
+- `Filter.annb` / `bynb` 的业务含义。已知：两个字段在 DTO 与 schema 中透传入库，`filters.service.ts` 不做计算、校验或条件分支；业务语义未找到说明（检索范围：schema、`packages/domain/src/equipment`）。
+- `Filter.compatibility` 的 JSON 结构与消费方。已知：后台创建/更新滤清器时原样写入，响应原样返回（`packages/domain/src/equipment/filters/filters.service.ts`）；无业务读取或校验。
 - `EquipmentCatalog` 与 `FilterType` 是否需要跨维度映射（未找到关联表）。
