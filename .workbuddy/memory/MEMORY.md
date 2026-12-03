@@ -9,8 +9,8 @@
 - 规范条款编号：`CODE`/`ARCH`/`TEST`/`SEC`/`GIT`/`DOC`；条数与区间**只在** `docs/standards/README.md` 维护，别处不复述。
 - `AGENTS.md` 是 Agent 入口（指路 + 硬规则），不是规范正文；规范正文在 `docs/standards/`。
 - 机器约束入口：`pnpm check:constraints`（依赖落点用 TS AST 解析、文档链接、`.env` 基线、条款引用）。
-- 体系验收（40）判 **FAIL**：唯一 S0 是 CI `constraints` job 从未运行、Branch Required Checks 无权限核实；推一次 PR 即可关闭。
-- 项目侧遗留：`SEC-02` 生产 JWT 与开发同值、`SEC-03` Node 基线三处不一致（20 EOL / 22 / README >=20）、`GIT-06` CODEOWNERS 无有效规则。均只记录未修。
+- 体系验收（40）：CI `constraints` job 已在 PR #1（run 47055009997，commit `2a6eed3`）跑绿，三个 job 全过；**`main` 无分支保护（`Branch not protected`）**，CI 红不阻止合并 → 「项目级合并门禁」仍未成立，待启用 required checks。
+- 项目侧遗留：`SEC-02` 生产 JWT 与开发同值（未修，需部署协同）；`CODEOWNERS` 已补 6 条规则（`400b18b`）；Node 基线已统一 22 并纳入检查（`36d9eaf`）。
 
 > 下列事实从已删文档中提取，是**业务/技术事实**，仍有效；括号中原 ADR/规格编号仅为历史出处，**在仓库中已无对应文件**，勿再按路径访问。
 

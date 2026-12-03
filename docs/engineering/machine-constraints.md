@@ -61,8 +61,8 @@
 | 6 | 类型检查 | `tsc -p <4 个 workspace> --noEmit` | 0 | 四个全 0 | — | 通过 |
 | 7 | 单元测试 | `jest --selectProjects core domain`、`admin mall` | 0 | 54 suites / 365 tests 全通过 | — | 通过 |
 | 8 | Node 基线 | `node scripts/check-constraints.mjs` | 0 | 7 处声明一致为 22 | 夹具四处均为 20 → `[SEC-03] Node 基线 20 低于受支持下限 22` | 拦截成功 |
-| 9 | CI `constraints` job | GitHub Actions | — | — | — | **未运行**（未推送，无运行记录） |
-| 10 | 分支 Required Checks | GitHub 分支保护 | — | — | — | **未验证**（无远程仓库设置读取权限） |
+| 9 | CI `constraints` job | GitHub Actions run [47055009997](https://github.com/YuanQiii/gravy_admin/actions/runs/47055009997) | success | 三个 job 全绿（typecheck+test / fmt+lint / constraints） | — | 已验证生效（PR #1，commit `2a6eed3`） |
+| 10 | 分支 Required Checks | `GET /repos/.../branches/main/protection` | 404 | — | — | 未接入（响应 `Branch not protected`，CI 红不阻止合并） |
 
 ## 7. 未自动化的规则
 
@@ -80,6 +80,8 @@
 - `.env.*` 入库：9 个，已列为基线（`ENV_BASELINE`），只拦新增；复审条件：凭据迁移完成后删除基线。
 - `SEC-02`：现状违规，未进入任何机器检查（见 §7）；密钥轮换需与部署协同，不属本轮。
 - `SEC-03`：已统一为 22（engines / CI / 两个 Dockerfile / 三份文档），并纳入脚本检查；镜像构建未复测（本机 Docker daemon 未运行）。
+- 首次 PR 运行暴露 lint 棘轮的 6 个 prettier error（来自基线提交 `2861695`），已用 `prettier --write` 修复（`2a6eed3`），未改逻辑与断言。
+- `main` 当前**没有分支保护**（`Branch not protected`）：CI 全绿只是可见状态，红灯不会阻止合并。若要把它变成合并门禁，需在仓库设置里启用 required status checks。
 - lint / 格式基线：沿用 CI 现有棘轮，本次未复测数值，以其注释记录为准。
 
 ## 9. 维护
