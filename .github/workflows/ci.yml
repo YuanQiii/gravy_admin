@@ -172,3 +172,21 @@ jobs:
           done < changed.txt
           if [ "$fail" = 0 ]; then echo "lint 棘轮：无新增 error"; fi
           exit $fail
+
+  constraints:
+    name: constraints（依赖边界 / 文档链接 / 环境文件 / 条款引用）
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - run: corepack enable
+
+      - run: pnpm install --frozen-lockfile
+
+      # 聚合入口：scripts/check-constraints.mjs。违规时脚本以非零退出，不吞失败。
+      - name: 规范条款的机器检查
+        run: pnpm check:constraints

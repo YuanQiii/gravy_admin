@@ -52,6 +52,7 @@ pnpm exec tsc -p apps/mall/tsconfig.json --noEmit
 pnpm exec tsc -p packages/core/tsconfig.json --noEmit
 pnpm exec tsc -p packages/domain/tsconfig.json --noEmit
 pnpm test                                                        # 单元测试
+node scripts/check-constraints.mjs                                # 依赖边界 / 文档链接 / 环境文件 / 条款引用
 ```
 
 - **类型检查必须用 `-p` 逐个 workspace 跑**：裸跑根目录 `tsc --noEmit` 会因根 tsconfig 的历史残留成批报 TS2307，那是测量方式问题，不代表代码有错。

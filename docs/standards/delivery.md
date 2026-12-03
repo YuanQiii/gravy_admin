@@ -21,8 +21,8 @@
 
 > 本节条款：现状 已存在｜规范属性 沿用现有｜执行方式 工具｜执行时机 提交前
 
-**GIT-03｜提交前逐个 workspace 执行 `tsc -p <workspace>/tsconfig.json --noEmit`（四个）并执行 `pnpm test`。**
-依据：`.github/workflows/ci.yml` 的 `verify` 任务；`CONTRIBUTING.md` 的「提交前必须通过」一节（说明裸跑根目录 `tsc` 会因 `@/*` 残留误报 TS2307）。
+**GIT-03｜提交前逐个 workspace 执行 `tsc -p <workspace>/tsconfig.json --noEmit`（四个），并执行 `pnpm test` 与 `pnpm check:constraints`。**
+依据：`.github/workflows/ci.yml` 的 `verify` 与 `constraints` 任务；`package.json` 的 `check:constraints` 脚本；`CONTRIBUTING.md` 的「提交前必须通过」一节（说明裸跑根目录 `tsc` 会因 `@/*` 残留误报 TS2307）。
 
 **GIT-04｜格式与 lint 按棘轮判定：本次改动的文件不得新增问题，新增文件必须完全合规；不要求全仓转绿。**
 依据：`.github/workflows/ci.yml` 的 `lint-ratchet` 任务与其中的基线说明（fmt 212 文件 / lint 1718 条为既有基线）。

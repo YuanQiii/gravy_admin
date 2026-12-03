@@ -39,7 +39,7 @@ GVRAY 是滤清器选型与询价（RFQ）平台。pnpm monorepo：`apps/admin`�
 
 12. 新增 `.env.*`、密钥、业务数据转储一律不入库；已有 `.env.*` 是待处理债务，不要照抄。（`SEC-01`、`SEC-08`）
 13. 单测与实现同目录 `*.spec.ts`；修 bug 必须附能复现的回归用例。（`TEST-01`、`TEST-03`）
-14. 四个 workspace 逐个 `tsc -p <ws>/tsconfig.json --noEmit`，再 `pnpm test`。（`GIT-03`）
+14. 四个 workspace 逐个 `tsc -p <ws>/tsconfig.json --noEmit`，再 `pnpm test` 与 `pnpm check:constraints`。（`GIT-03`）
 15. Conventional Commits、中文描述、一个提交只做一件事；执行不可逆命令前先说明影响并取得确认。（`GIT-01`、`GIT-02`、`GIT-07`）
 
 ## 硬规则之外
