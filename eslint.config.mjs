@@ -84,4 +84,23 @@ export default tseslint.config(
       }],
     },
   },
+  // ARCH-01 分层兜底：core 是内核，不得反向依赖 domain。此块必须位于
+  // `packages/**` 之后——后出现的同规则配置会整体覆盖前者，故这里重列 apps 禁用项。
+  {
+    files: ['packages/core/**/*.ts'],
+    rules: {
+      'no-restricted-imports': ['error', {
+        patterns: [
+          {
+            group: ['**/apps/**'],
+            message: 'packages must not import any app-layer code (apps/*).',
+          },
+          {
+            group: ['@gvray/domain', '@gvray/domain/**'],
+            message: 'packages/core must not depend on @gvray/domain (ARCH-01).',
+          },
+        ],
+      }],
+    },
+  },
 );

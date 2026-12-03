@@ -16,7 +16,7 @@
 - 🔑 **Multi-Method Login** — username, email, phone number, User ID
 - 🛡️ **Security Hardening** — CORS, unified exception handling, parameter validation, log redaction, password hashing
 - 🐳 **Docker First** — dev / test / production configurations with rolling updates
-- 🤖 **AI Ready** — built-in `AGENTS.md` and modular knowledge base, works directly with TRAE / Claude Code / Cursor
+- 🤖 **AI Ready** — built-in `AGENTS.md` and evidence-backed engineering standards, works directly with TRAE / Claude Code / Cursor
 - 🎯 **Standardized Engineering** — ESLint, Prettier, unified response format, complete seed data
 
 ## 🛠️ Tech Stack
@@ -27,7 +27,7 @@ NestJS 11 · Prisma 6 · TypeScript 5 · PostgreSQL 17 · Redis 6 · Swagger · 
 
 ### Requirements
 
-- Node.js >= 20
+- Node.js >= 22
 - pnpm >= 9 (built into Corepack, run `corepack enable`)
 - PostgreSQL >= 17
 - Redis >= 6.0
@@ -84,14 +84,9 @@ packages/
 └── domain/             # @gvray/domain: shared domain package (equipment suite + inquiry, providers-only)
 
 prisma/                 # Schema + migrations + seed (single ownership, shared by both apps)
-docs/                   # Project documentation (adr/ decision records, experience/ library)
-.agents/project/        # Agent on-demand corpus (routing table in AGENTS.md)
-openspec/               # Behaviour specs and change pipeline
-wayfinder/              # Active topic maps and tickets
+docs/standards/         # Engineering standards (clauses with evidence, indexed by README.md)
 docker/                 # Docker deployment config
 ```
-
-> 📖 [Full project structure →](docs/project-structure.md)
 
 ## ❓ Why GVRAY Admin
 
@@ -134,17 +129,17 @@ Typical NestJS starters only give you a skeleton — the parts an enterprise pro
 ## 🤖 AI Programming Support
 
 - [`AGENTS.md`](./AGENTS.md) — auto-loaded entry point for AI coding assistants (TRAE / Claude Code and others)
-- [`.agents/project/`](./.agents/project/) — on-demand knowledge base (architecture / DTO / permissions / response format)
+- [`docs/standards/`](./docs/standards/README.md) — engineering standards: clauses, evidence, and when to read which file
 
 ## 📚 Documentation
 
 | Location | What it holds |
 |:---|:---|
-| [docs/](docs/README.md) | Index of human-facing docs: deployment how-to, config reference, API response format, project structure, ADRs, experience library |
-| [CONTEXT.md](CONTEXT.md) | Glossary: Customer / User boundaries, Equipment / Filter, Inquiry state machine, documentation layers |
-| [openspec/](openspec/) | Behaviour specs (`specs/`) and the change pipeline (`changes/`) |
-| [wayfinder/](wayfinder/) | Active topic maps: goals, settled baselines, items not to be reopened |
-| [.agents/project/](.agents/project/) | On-demand corpus for AI assistants (routing table in `AGENTS.md`) |
+| [docs/standards/](docs/standards/README.md) | Engineering standards: code / architecture / testing / security / delivery / documentation, each clause carrying its evidence |
+| [CONTEXT.md](CONTEXT.md) | Project knowledge entry: what it is, domain concepts, inquiry flow, data model, integrations |
+| [AGENTS.md](AGENTS.md) | Agent entry point: routing table + hard rules (count kept in the standards index) |
+| [docs/engineering/machine-constraints.md](docs/engineering/machine-constraints.md) | Snapshot: which clauses are machine-checked, how, and with what evidence |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | Local setup, commit conventions, checks to run before a PR |
 
 ## 🌐 Companion Frontend
 

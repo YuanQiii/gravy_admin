@@ -1,4 +1,8 @@
-import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import {
+  ApiHideProperty,
+  ApiProperty,
+  ApiPropertyOptional,
+} from '@nestjs/swagger';
 import { Exclude, Expose, Type } from 'class-transformer';
 
 /**
@@ -8,7 +12,7 @@ import { Exclude, Expose, Type } from 'class-transformer';
  */
 
 export class FilterResponseDto {
-  @ApiProperty({ type: 'integer' })
+  @ApiHideProperty()
   @Exclude()
   id: number;
 

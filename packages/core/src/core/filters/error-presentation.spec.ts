@@ -1,8 +1,9 @@
-import { BadRequestException, NotFoundException, HttpException } from '@nestjs/common';
 import {
-  resolveErrorPresentation,
-  toHttpStatus,
-} from './error-presentation';
+  BadRequestException,
+  NotFoundException,
+  HttpException,
+} from '@nestjs/common';
+import { resolveErrorPresentation, toHttpStatus } from './error-presentation';
 import { ErrorShowType } from '../../shared/interfaces/response.interface';
 
 describe('resolveErrorPresentation（异常 → 对外展示，纯函数）', () => {
@@ -32,11 +33,12 @@ describe('resolveErrorPresentation（异常 → 对外展示，纯函数）', ()
     });
 
     it('数组 message（ValidationPipe）：聚合一处', () => {
-      const ex = new BadRequestException(['a must be a string', 'b is too long']);
+      const ex = new BadRequestException([
+        'a must be a string',
+        'b is too long',
+      ]);
       const r = resolveErrorPresentation(ex, { isProduction: true });
-      expect(r.message).toBe(
-        '请求参数错误: a must be a string, b is too long',
-      );
+      expect(r.message).toBe('请求参数错误: a must be a string, b is too long');
     });
 
     it('object 无 message/error：回退 exception.message（已知后续项，行为保持）', () => {
@@ -68,6 +70,22 @@ describe('resolveErrorPresentation（异常 → 对外展示，纯函数）', ()
       for (const isProduction of [false, true]) {
         const r = resolveErrorPresentation(new Error(''), { isProduction });
         expect(r.message).toBe('服务器内部错误');
+      }
+    });
+
+    it('Prisma P2003：映射为 400 业务错误，不退化为 500', () => {
+      const prismaError = Object.assign(new Error('FK failed'), {
+        name: 'PrismaClientKnownRequestError',
+        code: 'P2003',
+      });
+      for (const isProduction of [false, true]) {
+        expect(resolveErrorPresentation(prismaError, { isProduction })).toEqual(
+          {
+            status: 400,
+            message: 'FOREIGN_KEY_CONSTRAINT_FAILED',
+            showType: ErrorShowType.ERROR_MESSAGE,
+          },
+        );
       }
     });
 

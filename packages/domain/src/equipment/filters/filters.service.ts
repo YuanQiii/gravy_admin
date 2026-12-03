@@ -2,6 +2,7 @@ import {
   Injectable,
   NotFoundException,
   BadRequestException,
+  ConflictException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { plainToInstance } from 'class-transformer';
@@ -193,7 +194,7 @@ export class FiltersService extends BaseService {
       where: { filterId },
     });
     if (!filter || filter.deletedAt) {
-      throw new NotFoundException('滤清器不存在');
+      throw new NotFoundException('EQUIPMENT_FILTER_NOT_FOUND');
     }
     this.assertVisible(filter, opts);
     return plainToInstance(FilterResponseDto, filter, {
@@ -210,7 +211,7 @@ export class FiltersService extends BaseService {
       where: { filterId },
     });
     if (!existing || existing.deletedAt) {
-      throw new NotFoundException('滤清器不存在');
+      throw new NotFoundException('EQUIPMENT_FILTER_NOT_FOUND');
     }
 
     if (dto.typeName && dto.typeName !== existing.typeName) {
@@ -259,16 +260,71 @@ export class FiltersService extends BaseService {
       where: { filterId },
     });
     if (!existing || existing.deletedAt) {
-      throw new NotFoundException('滤清器不存在');
+      throw new NotFoundException('EQUIPMENT_FILTER_NOT_FOUND');
     }
     await this.softDelete.softDelete(this.prisma.filter, 'filterId', filterId);
   }
 
-  async removeMany(ids: string[]): Promise<void> {
-    await this.prisma.filter.updateMany({
+  async removeMany(ids: string[]): Promise<number> {
+    const result = await this.prisma.filter.updateMany({
       where: { filterId: { in: ids }, deletedAt: null },
       data: { deletedAt: new Date() },
     });
+    return result.count;
+  }
+
+  /**
+   * 恢复软删除滤清器。软删行仍占用 `model` / `gencode` 唯一索引，恢复前
+   * 复核活跃冲突（防止人工改数据绕过应用层校验）。
+   */
+  async restore(
+    filterId: string,
+    updatedById?: string,
+  ): Promise<FilterResponseDto> {
+    const existing = await this.prisma.filter.findUnique({
+      where: { filterId },
+    });
+    if (!existing) {
+      throw new NotFoundException('EQUIPMENT_FILTER_NOT_FOUND');
+    }
+    if (!existing.deletedAt) {
+      throw new ConflictException('EQUIPMENT_FILTER_NOT_DELETED');
+    }
+
+    await this.softDelete.assertUniqueActive(
+      this.prisma.filter,
+      'model',
+      existing.model,
+      {
+        errorPrefix: 'EQUIPMENT_FILTER_MODEL',
+        excludeIdField: 'filterId',
+        excludeIdValue: filterId,
+      },
+    );
+    if (existing.gencode) {
+      await this.softDelete.assertUniqueActive(
+        this.prisma.filter,
+        'gencode',
+        existing.gencode,
+        {
+          errorPrefix: 'EQUIPMENT_FILTER_GENCODE',
+          excludeIdField: 'filterId',
+          excludeIdValue: filterId,
+        },
+      );
+    }
+
+    try {
+      const filter = await this.prisma.filter.update({
+        where: { filterId },
+        data: { deletedAt: null, updatedById: updatedById ?? null },
+      });
+      return plainToInstance(FilterResponseDto, filter, {
+        excludeExtraneousValues: true,
+      });
+    } catch (error) {
+      this.rethrowUniqueError(error);
+    }
   }
 
   /**

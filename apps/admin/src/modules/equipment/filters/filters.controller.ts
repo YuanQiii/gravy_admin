@@ -24,6 +24,7 @@ import {
   FilterResponseDto,
   BatchDeleteFiltersDto,
 } from '@gvray/domain';
+import { ApiEquipmentPaginatedResponse } from '../equipment-paginated-response.decorator';
 import { RequirePermissions, OperationLog, CurrentUser, ResponseUtil, EQUIPMENT_FILTER_PERMISSIONS, AccessGuard } from '@gvray/core';
 
 
@@ -60,7 +61,7 @@ export class FiltersController {
   @RequirePermissions(EQUIPMENT_FILTER_PERMISSIONS.VIEW)
   @OperationLog({ module: '滤清器管理', action: 'view' })
   @ApiOperation({ summary: '获取滤清器列表' })
-  @ApiResponse({ status: 200, description: '获取滤清器列表成功' })
+  @ApiEquipmentPaginatedResponse(FilterResponseDto, '获取滤清器列表成功')
   async findAll(@Query() query: QueryFilterDto) {
     const pageData = await this.filtersService.findAll(query);
     return ResponseUtil.paginated(pageData, '获取滤清器列表成功');
@@ -98,6 +99,23 @@ export class FiltersController {
     return ResponseUtil.updated(data, '滤清器更新成功');
   }
 
+  @Post(':id/restore')
+  @RequirePermissions(EQUIPMENT_FILTER_PERMISSIONS.UPDATE)
+  @OperationLog({ module: '滤清器管理', action: 'update' })
+  @ApiOperation({ summary: '恢复滤清器（撤销软删除）' })
+  @ApiResponse({
+    status: 200,
+    description: '滤清器恢复成功',
+    type: FilterResponseDto,
+  })
+  async restore(
+    @Param('id') id: string,
+    @CurrentUser() user: { userId?: string },
+  ) {
+    const data = await this.filtersService.restore(id, user?.userId);
+    return ResponseUtil.updated(data, '滤清器恢复成功');
+  }
+
   @Delete(':id')
   @RequirePermissions(EQUIPMENT_FILTER_PERMISSIONS.DELETE)
   @OperationLog({ module: '滤清器管理', action: 'delete' })
@@ -113,9 +131,12 @@ export class FiltersController {
   @OperationLog({ module: '滤清器管理', action: 'delete' })
   @ApiOperation({ summary: '批量删除滤清器' })
   @ApiBody({ type: BatchDeleteFiltersDto })
-  @ApiResponse({ status: 200, description: '批量删除成功' })
+  @ApiResponse({
+    status: 200,
+    description: '批量删除成功，affected 为实际删除数量',
+  })
   async batchDelete(@Body() dto: BatchDeleteFiltersDto) {
-    await this.filtersService.removeMany(dto.ids);
-    return ResponseUtil.deleted(null, '滤清器批量删除成功');
+    const affected = await this.filtersService.removeMany(dto.ids);
+    return ResponseUtil.deleted({ affected }, '滤清器批量删除成功');
   }
 }

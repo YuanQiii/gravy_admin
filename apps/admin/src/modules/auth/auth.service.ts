@@ -1,5 +1,7 @@
 import { Injectable, Logger, UnauthorizedException } from '@nestjs/common';
-import { LogResult, RateLimiterService, PermissionCacheService, RedisKeys, extractPermissionCodes, extractRoleKeys, isSuperAdminOf, PrismaService, UserStatus, AUTH_REALM_USER } from '@gvray/core';
+import { LogResult, RateLimiterService, PermissionCacheService, RedisKeys, extractPermissionCodes, extractRoleKeys, isSuperAdminOf, PrismaService, UserStatus, AUTH_REALM_USER, clientIpResolver, LOOPBACK_IPV4 } from '@gvray/core';
+
+import type { Request } from 'express';
 
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
@@ -19,13 +21,6 @@ import { TokenService } from './token.service';
 
 
 
-
-interface RequestWithHeaders {
-  headers?: Record<string, string | string[]>;
-  connection?: { remoteAddress?: string };
-  socket?: { remoteAddress?: string };
-  ip?: string;
-}
 
 @Injectable()
 export class AuthService {
@@ -144,7 +139,7 @@ export class AuthService {
 
   async login(
     loginDto: LoginDto,
-    req?: RequestWithHeaders,
+    req?: Request,
   ): Promise<{
     access_token: string;
     refresh_token: string;
@@ -152,7 +147,9 @@ export class AuthService {
     refresh_token_expires_in: number;
     expires_at: number;
   }> {
-    const ipAddress = this.getClientIp(req);
+    // 客户端 IP 由 `@gvray/core` 的 ClientIpResolver 统一解析（只认 `req.ip`，
+    // 受 `trust proxy` 配置约束）——本文件不再自行读任何 `x-forwarded-for` 类头。
+    const ipAddress = req ? clientIpResolver.resolve(req) : LOOPBACK_IPV4;
     const userAgent: string = (req?.headers?.['user-agent'] as string) || '';
 
     let loginStatus = 0; // 默认失败
@@ -562,21 +559,6 @@ export class AuthService {
     return plainToInstance(AuthMenuResponseDto, filteredRoots, {
       excludeExtraneousValues: true,
     });
-  }
-
-  private getClientIp(req?: RequestWithHeaders): string {
-    const ip =
-      (req?.headers?.['x-forwarded-for'] as string) ||
-      (req?.headers?.['x-real-ip'] as string) ||
-      (req?.headers?.['x-client-ip'] as string) ||
-      (req?.headers?.['x-cluster-client-ip'] as string) ||
-      req?.connection?.remoteAddress ||
-      req?.socket?.remoteAddress ||
-      req?.ip ||
-      '127.0.0.1';
-
-    // 将 IPv6 本地回环地址标准化为 IPv4
-    return ip === '::1' ? '127.0.0.1' : ip;
   }
 
   private async recordLoginLog(logData: {

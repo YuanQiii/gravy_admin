@@ -4,6 +4,7 @@ import {
   ConflictException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { Prisma } from '@prisma/client';
 import { PrismaService, SoftDeleteService } from '@gvray/core';
 
 
@@ -55,7 +56,10 @@ function makePrisma() {
         phoneNumber: '13800000000',
       })),
     },
-    $executeRaw: () => Promise.resolve(),
+    // 编号推导（`nextInquiryNo`）：advisory lock + 数值取最大值；写入走保存点
+    $executeRaw: jest.fn(async () => 0),
+    $executeRawUnsafe: jest.fn(async () => 0),
+    $queryRaw: jest.fn(async () => [{ seq: null }]),
   };
   const prisma: any = {
     $transaction: (fn: (tx: any) => Promise<unknown>) => fn(tx),
@@ -342,7 +346,9 @@ describe('InquiriesService.createForCustomer', () => {
         },
         inquiryLine: { create: jest.fn() },
         filter: { findMany: jest.fn(async () => []) },
-        $executeRaw: () => Promise.resolve(),
+        $executeRaw: jest.fn(async () => 0),
+        $executeRawUnsafe: jest.fn(async () => 0),
+        $queryRaw: jest.fn(async () => [{ seq: null }]),
       });
     const service = buildService(prisma);
     await expect(
@@ -534,6 +540,43 @@ describe('InquiriesService 客户状态流转', () => {
       service.submitForCustomer('cust-A', 'inq-other'),
     ).rejects.toThrow(NotFoundException);
   });
+
+  it('客户流转的条件写带 updatedById: null（B2C 自助无后台审计人）', async () => {
+    // 自带一个强类型代理，而不是给 `makeFlowPrisma` 加返回值：本用例要断言的是
+    // 「键存在且为 null」这个**显式性**，需要一个能按类型取到 patch 的口子。
+    const patches: Record<string, unknown>[] = [];
+    const prisma = {
+      inquiry: {
+        findFirst: jest.fn(() => ({
+          inquiryId: 'inq-001',
+          inquiryNo: 'INQ202609-000001',
+          status: 'draft',
+          deletedAt: null,
+        })),
+        updateMany: jest.fn((args: { data: Record<string, unknown> }) => {
+          patches.push(args.data);
+          return { count: 1 };
+        }),
+        findUnique: jest.fn(() => ({
+          inquiryId: 'inq-001',
+          inquiryNo: 'INQ202609-000001',
+          status: 'submitted',
+          submittedAt: new Date('2026-09-23T00:00:00Z'),
+          cancelledAt: null,
+        })),
+      },
+    };
+    const service = buildService(prisma);
+
+    await service.submitForCustomer('cust-A', 'inq-001');
+    await service.cancelForCustomer('cust-A', 'inq-001');
+
+    expect(patches).toHaveLength(2);
+    // 必须是"键存在且值为 null"：省略该键会让 Prisma 保持不变，于是客户操作之后
+    // `updatedById` 还指向上一个后台 User —— 这正是本次修掉的缺陷形态。
+    expect(patches[0]).toHaveProperty('updatedById', null);
+    expect(patches[1]).toHaveProperty('updatedById', null);
+  });
 });
 
 describe('InquiriesService 详情投影（Inquiry response projection 接缝）', () => {
@@ -710,78 +753,212 @@ describe('InquiriesService 详情投影（Inquiry response projection 接缝）'
   });
 });
 
-describe('nextInquiryNo（编号推导深模块 · 6 位 + 数值比较）', () => {
-  function buildNumberService(prisma: any) {
+describe('编号生成（不透明随机后缀 · 6 位十进制）', () => {
+  /**
+   * 探针事务客户端：编号生成**不得触碰数据库**。
+   *
+   * 这条断言取代了旧的「advisory lock 在读最大值之前」顺序断言 —— 那套「读当月最大
+   * 序号 → +1」的推导机制已整体退休（ADR 0018），锁与 `MAX(...::int)` 解析 SQL 都不
+   * 该再出现。若哪天有人把推导加回来，这里会立刻红。
+   */
+  type ProbeTx = {
+    $executeRaw: (
+      strings: TemplateStringsArray,
+      ...values: unknown[]
+    ) => Promise<number>;
+    $queryRaw: (
+      strings: TemplateStringsArray,
+      ...values: unknown[]
+    ) => Promise<unknown[]>;
+  };
+
+  /**
+   * 接缝的调用视图：`nextInquiryNo` 是私有方法，用结构化断言代替 `as any`
+   * —— `as any` 会让 `no-unsafe-*` 在每一处调用点各报一条。
+   */
+  type NumberSeam = {
+    nextInquiryNo: (prefix: string) => string;
+    prisma: unknown;
+  };
+
+  function buildNumberService(tx: ProbeTx): InquiriesService {
     const service = new InquiriesService(
-      prisma,
+      tx as unknown as PrismaService,
       {} as ConfigService,
       {} as SoftDeleteService,
-      new InquiryPricingService(prisma),
+      new InquiryPricingService(tx as unknown as PrismaService),
     );
-    (service as any).prisma = prisma;
+    (service as unknown as NumberSeam).prisma = tx;
     return service;
   }
 
-  /** tx mock：`findFirst` 返回当月最大编号，`$executeRaw` 吞掉 advisory lock */
-  function makeNumberPrisma(lastInquiryNo: string | null) {
-    return {
-      inquiry: {
-        findFirst: jest.fn(async () =>
-          lastInquiryNo ? { inquiryNo: lastInquiryNo } : null,
-        ),
-      },
-      $executeRaw: jest.fn(async () => 0),
-    } as any;
+  function callNextInquiryNo(service: InquiriesService, prefix: string): string {
+    return (service as unknown as NumberSeam).nextInquiryNo(prefix);
   }
 
-  it('首单（当月无记录）→ 6 位 000001', async () => {
-    const prisma = makeNumberPrisma(null);
-    const service = buildNumberService(prisma);
+  function makeProbeTx() {
+    const calls: string[] = [];
+    const tx: ProbeTx = {
+      $executeRaw: (strings, ...values) => {
+        calls.push(`execute:${String(strings)}${values.join(',')}`);
+        return Promise.resolve(0);
+      },
+      $queryRaw: (strings, ...values) => {
+        calls.push(`query:${String(strings)}${values.join(',')}`);
+        return Promise.resolve([]);
+      },
+    };
+    return { tx, calls };
+  }
 
-    const candidate = await (service as any).nextInquiryNo(
-      prisma,
-      'INQ202608-',
-    );
+  /** 后缀（`-` 之后的部分）转数值，供取值域与"是否递增"断言使用。 */
+  function suffixOf(candidate: string): number {
+    return Number(candidate.slice(candidate.indexOf('-') + 1));
+  }
 
-    expect(candidate).toBe('INQ202608-000001');
-    expect(candidate).toHaveLength('INQ202608-'.length + 6);
+  it('格式恒为 INQ{YYYYMM}-{6位数字}，后缀落在 [1, 999999]', () => {
+    const { tx } = makeProbeTx();
+    const service = buildNumberService(tx);
+
+    for (let i = 0; i < 200; i++) {
+      const candidate = callNextInquiryNo(service, 'INQ202608-');
+      expect(candidate).toMatch(/^INQ\d{6}-\d{6}$/);
+      expect(suffixOf(candidate)).toBeGreaterThanOrEqual(1);
+      expect(suffixOf(candidate)).toBeLessThanOrEqual(999999);
+    }
   });
 
-  it('当月已有 9999 条：第 10000 单为 -010000（不再受 4 位宽度限制）', async () => {
-    const prisma = makeNumberPrisma('INQ202608-009999');
-    const service = buildNumberService(prisma);
-
-    const candidate = await (service as any).nextInquiryNo(
-      prisma,
-      'INQ202608-',
+  it('后缀不是序号：既不重复出现，也不按 +1 递增', () => {
+    // 旧实现的输出必然是 000001、000002……；随机后缀不得留下任何这样的可推导规律。
+    const { tx } = makeProbeTx();
+    const service = buildNumberService(tx);
+    const values = Array.from({ length: 100 }, () =>
+      suffixOf(callNextInquiryNo(service, 'INQ202608-')),
     );
 
-    expect(candidate).toBe('INQ202608-010000');
+    // 允许至多一次重复：随机值本就可能相撞，碰撞由 P2002 重试兜底，不是缺陷
+    expect(new Set(values).size).toBeGreaterThanOrEqual(values.length - 1);
+    // 只要存在一对相邻候选不满足 "+1"，就证明它不是顺序号
+    expect(values.some((v, i) => i > 0 && v !== values[i - 1] + 1)).toBe(true);
   });
 
-  it('数值比较：存在 -010000 时按 10000 递增（字典序会误判 -9999 更大）', async () => {
-    // 字典序下 "INQ202608-010000" < "INQ202608-009999"，orderBy desc 会取错行；
-    // 这里直接给出门面查询会取到的“字典序最大”行，断言推导仍按数值走到 10001
-    const prisma = makeNumberPrisma('INQ202608-010000');
-    const service = buildNumberService(prisma);
+  it('生成过程不读库、不加锁（推导机制已整体退休）', () => {
+    const { tx, calls } = makeProbeTx();
+    const service = buildNumberService(tx);
 
-    const candidate = await (service as any).nextInquiryNo(
-      prisma,
-      'INQ202608-',
+    callNextInquiryNo(service, 'INQ202608-');
+
+    expect(calls).toEqual([]);
+  });
+});
+
+describe('事务内写入重试必须经保存点（PostgreSQL aborted 事务）', () => {
+  /** 事务客户端的最小子集：保存点 + 主体创建（编号生成已不再访问数据库） */
+  type WriteTx = {
+    $executeRawUnsafe: (sql: string) => Promise<number>;
+    inquiry: {
+      create: (args: {
+        data: { inquiryNo: string };
+      }) => Promise<{ inquiryId: string; inquiryNo: string; status: string }>;
+    };
+  };
+
+  /** 只暴露 `prisma` 一条属性的接缝视图（避免 `as any` 触发 no-unsafe-*） */
+  type WriteSeam = { prisma: unknown };
+
+  /** `create` 的入参类型取自服务签名，避免为造 DTO 而写 `as any` */
+  type CreateArgs = Parameters<InquiriesService['create']>[0];
+
+  function buildWriteService(tx: WriteTx): InquiriesService {
+    const prisma = {
+      $transaction: <T>(fn: (client: WriteTx) => Promise<T>): Promise<T> =>
+        fn(tx),
+    };
+    const service = new InquiriesService(
+      prisma as unknown as PrismaService,
+      {} as ConfigService,
+      {} as SoftDeleteService,
+      new InquiryPricingService(prisma as unknown as PrismaService),
     );
+    (service as unknown as WriteSeam).prisma = prisma;
+    return service;
+  }
 
-    expect(candidate).toBe('INQ202608-010001');
+  /** 与服务内 `buildInquiryNoPrefix` 同源的当月前缀（按 UTC 月份推导） */
+  function currentPrefix(): string {
+    const now = new Date();
+    return `INQ${now.getUTCFullYear()}${String(now.getUTCMonth() + 1).padStart(
+      2,
+      '0',
+    )}-`;
+  }
+
+  function uniqueViolation(): Error {
+    return new Prisma.PrismaClientKnownRequestError(
+      'Unique constraint failed on the fields: (`inquiryNo`)',
+      { code: 'P2002', clientVersion: 'test' },
+    );
+  }
+
+  it('首次写入撞 P2002 → 换一个候选号经保存点重试成功（不再 25P02）', async () => {
+    const rawCalls: string[] = [];
+    const candidates: string[] = [];
+    let creates = 0;
+    const tx: WriteTx = {
+      $executeRawUnsafe: (sql) => {
+        rawCalls.push(sql);
+        return Promise.resolve(0);
+      },
+      inquiry: {
+        create: (args) => {
+          creates += 1;
+          candidates.push(args.data.inquiryNo);
+          if (creates === 1) {
+            return Promise.reject(uniqueViolation());
+          }
+          return Promise.resolve({
+            inquiryId: 'inq-001',
+            inquiryNo: args.data.inquiryNo,
+            status: 'draft',
+          });
+        },
+      },
+    };
+
+    const created = await buildWriteService(tx).create({
+      title: 't',
+    } as unknown as CreateArgs);
+
+    expect(created.inquiryNo.startsWith(currentPrefix())).toBe(true);
+    expect(created.inquiryNo).toMatch(/^INQ\d{6}-\d{6}$/);
+    expect(creates).toBe(2);
+    // 重试必须**重新生成**候选号：复用那个已冲突的号只会再撞一次
+    expect(candidates[0]).not.toBe(candidates[1]);
+    // 保存点必须成对出现：没有 ROLLBACK TO SAVEPOINT，第二次写入就会拿到 25P02
+    expect(rawCalls).toEqual([
+      'SAVEPOINT inquiry_no_attempt',
+      'ROLLBACK TO SAVEPOINT inquiry_no_attempt',
+      'SAVEPOINT inquiry_no_attempt',
+    ]);
   });
 
-  it('advisory lock 针对派生出的候选号加锁', async () => {
-    const prisma = makeNumberPrisma('INQ202608-009999');
-    const service = buildNumberService(prisma);
+  it('重试耗尽 → INQUIRY_NO_GENERATION_FAILED（而非裸 Prisma 错误）', async () => {
+    let creates = 0;
+    const tx: WriteTx = {
+      $executeRawUnsafe: () => Promise.resolve(0),
+      inquiry: {
+        create: () => {
+          creates += 1;
+          return Promise.reject(uniqueViolation());
+        },
+      },
+    };
 
-    await (service as any).nextInquiryNo(prisma, 'INQ202608-');
-
-    expect(prisma.$executeRaw).toHaveBeenCalledTimes(1);
-    const sql = prisma.$executeRaw.mock.calls[0][0];
-    expect(String(sql)).toContain('pg_advisory_xact_lock');
+    await expect(
+      buildWriteService(tx).create({ title: 't' } as unknown as CreateArgs),
+    ).rejects.toThrow('INQUIRY_NO_GENERATION_FAILED');
+    // 上限见 `INQUIRY_NO_MAX_ATTEMPTS`（随机后缀下取 5：碰撞概率随单量上升，重试是唯一兜底）
+    expect(creates).toBe(5);
   });
 });
 
@@ -852,7 +1029,7 @@ describe('InquiriesService 过期语义（resolve-inquiry-expiry-semantics）', 
     }
   });
 
-  it('投影派生 isExpired 四态（2.2）：quoted+过期 true；quoted+未过期 false；非 quoted false；quoted+null false', async () => {
+  it('投影派生 isExpired 判定（2.2）：quoted+过期 true；quoted+未过期 false；非 quoted false；quoted+null false', async () => {
     const mk = (status: string, expiresAt: Date | null) => ({
       inquiryId: 'inq-1', inquiryNo: 'INQ202609-000001', status,
       expiresAt, deletedAt: null, createdAt: NOW, updatedAt: NOW,

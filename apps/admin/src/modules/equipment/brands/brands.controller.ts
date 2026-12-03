@@ -26,6 +26,7 @@ import {
   HotBrandQueryDto,
   HotStatusBrandsDto,
 } from '@gvray/domain';
+import { ApiEquipmentPaginatedResponse } from '../equipment-paginated-response.decorator';
 import { RequirePermissions, OperationLog, CurrentUser, ResponseUtil, EQUIPMENT_BRAND_PERMISSIONS, EQUIPMENT_HOT_BRAND_PERMISSIONS, AccessGuard } from '@gvray/core';
 
 
@@ -62,7 +63,7 @@ export class BrandsController {
   @RequirePermissions(EQUIPMENT_BRAND_PERMISSIONS.VIEW)
   @OperationLog({ module: '设备品牌管理', action: 'view' })
   @ApiOperation({ summary: '获取品牌列表' })
-  @ApiResponse({ status: 200, description: '获取品牌列表成功' })
+  @ApiEquipmentPaginatedResponse(BrandResponseDto, '获取品牌列表成功')
   async findAll(@Query() query: QueryBrandDto) {
     const pageData = await this.brandsService.findAll(query);
     return ResponseUtil.paginated(pageData, '获取品牌列表成功');
@@ -76,11 +77,14 @@ export class BrandsController {
   @OperationLog({ module: '设备品牌管理', action: 'view' })
   @ApiOperation({
     summary: '获取热门品牌列表',
-    description: '运营标记优先、未标记按生效设备数补足',
+    description:
+      '管理视图：包含禁用品牌（运营可见全量）；公开视图（mall）仅含启用品牌。排序规则两种视图一致：运营标记优先、未标记按生效设备数补足',
   })
   @ApiResponse({ status: 200, description: '获取热门品牌列表成功' })
   async findHot(@Query() query: HotBrandQueryDto) {
-    const data = await this.brandsService.findHot(query);
+    const data = await this.brandsService.findHot(query, {
+      visibility: 'admin',
+    });
     return ResponseUtil.found(data, '获取热门品牌列表成功');
   }
 
@@ -131,6 +135,23 @@ export class BrandsController {
     return ResponseUtil.updated(data, '热门品牌状态配置成功');
   }
 
+  @Post(':id/restore')
+  @RequirePermissions(EQUIPMENT_BRAND_PERMISSIONS.UPDATE)
+  @OperationLog({ module: '设备品牌管理', action: 'update' })
+  @ApiOperation({ summary: '恢复品牌（撤销软删除）' })
+  @ApiResponse({
+    status: 200,
+    description: '品牌恢复成功',
+    type: BrandResponseDto,
+  })
+  async restore(
+    @Param('id') id: string,
+    @CurrentUser() user: { userId?: string },
+  ) {
+    const data = await this.brandsService.restore(id, user?.userId);
+    return ResponseUtil.updated(data, '品牌恢复成功');
+  }
+
   @Delete(':id')
   @RequirePermissions(EQUIPMENT_BRAND_PERMISSIONS.DELETE)
   @OperationLog({ module: '设备品牌管理', action: 'delete' })
@@ -146,9 +167,12 @@ export class BrandsController {
   @OperationLog({ module: '设备品牌管理', action: 'delete' })
   @ApiOperation({ summary: '批量删除品牌' })
   @ApiBody({ type: BatchDeleteBrandsDto })
-  @ApiResponse({ status: 200, description: '批量删除成功' })
+  @ApiResponse({
+    status: 200,
+    description: '批量删除成功，affected 为实际删除数量',
+  })
   async batchDelete(@Body() dto: BatchDeleteBrandsDto) {
-    await this.brandsService.removeMany(dto.ids);
-    return ResponseUtil.deleted(null, '品牌批量删除成功');
+    const affected = await this.brandsService.removeMany(dto.ids);
+    return ResponseUtil.deleted({ affected }, '品牌批量删除成功');
   }
 }

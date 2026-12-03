@@ -58,6 +58,11 @@ export function resolveErrorPresentation(
     } else {
       message = exception.message;
     }
+  } else if (isPrismaKnownError(exception, 'P2003')) {
+    // 外键约束失败属于客户端可修复的引用错误（如挂载不存在的滤清器），
+    // 不应以 500 暴露为服务器故障。
+    status = HttpStatus.BAD_REQUEST;
+    message = 'FOREIGN_KEY_CONSTRAINT_FAILED';
   } else if (exception instanceof Error) {
     status = HttpStatus.INTERNAL_SERVER_ERROR;
     // 非预期异常：生产环境不回显原始 message（可能含内部信息），
@@ -72,6 +77,15 @@ export function resolveErrorPresentation(
   }
 
   return { status, message, showType: getShowType(status) };
+}
+
+/** 识别 Prisma 已知请求错误（不引入 Prisma Client 运行时依赖）。 */
+function isPrismaKnownError(exception: unknown, code: string): boolean {
+  const candidate = exception as { code?: unknown; name?: unknown } | null;
+  return (
+    candidate?.code === code &&
+    candidate?.name === 'PrismaClientKnownRequestError'
+  );
 }
 
 /** @returns HTTP 状态码（业务状态码 → HTTP 映射） */

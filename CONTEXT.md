@@ -1,110 +1,66 @@
-# Project Context — GVRAY Admin
+# CONTEXT
 
-> Domain glossary for the GVRAY Admin backend. Defines business terms and technical vocabulary to keep cross-team communication precise.
+GVRAY 是滤清器选型与询价（RFQ）平台的后端。客户按「设备 → 适配滤清器」找到型号并提交询价，后台完成报价。仓库内只有后端与后台；客户界面在仓库外（推断；依据：无前端应用，B2C 侧提供微信登录接口）。
 
-## Business Domain
+- **要解决的问题**：让客户不必查手册就能确认某台设备用哪款滤清器，并把选型结果直接变成可报价的询价单。
+- **当前范围**：选型、询价、报价。**没有**订单、购物车、支付、发货（见 `business-flows.md` §6）。
+- **技术栈**：NestJS 11、Prisma 6、PostgreSQL、Redis、pino、TypeScript 5；pnpm monorepo。
 
-### Customer vs User (CRITICAL boundary)
+## 两个应用
 
-| Term       | Meaning                                                                                                         | Login                                                                                                              | Audit Fields                                                  | Permissions              |
-| ---------- | --------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------- | ------------------------ |
-| `Customer` | B2C end consumer (purchaser of equipment filters). Identified by username/email/phone or WeChat openid/unionid. | username/email/phone + password (independent B2C JWT realm, see ADR 0009); future self-registration & WeChat OAuth | NONE (no createdById/updatedById — B2C has no admin operator) | N/A (B2C, no RBAC)       |
-| `User`     | Backend staff (admin/operator). Identified by username/email.                                                   | Username+password (JWT)                                                                                            | YES (createdById/updatedById on all admin tables)             | RBAC via Role+Permission |
+| 应用 | 面向谁 | 做什么 |
+| --- | --- | --- |
+| `apps/admin` | 内部员工 | 系统管理（RBAC / 组织 / 字典 / 日志）、设备与滤清器维护、询价报价 |
+| `apps/mall` | 终端客户 | 浏览选型、创建与提交询价、收藏、浏览历史、收货地址、微信登录 |
 
-`Customer` and `User` are deliberately separate models (see ADR 0002). Do NOT merge — different identity providers, audit semantics, and lifecycle.
+## 核心概念
 
-### Applications (双应用)
+- **设备（Equipment）与滤清器（Filter）是多对多**，中间表 `EquipmentFilter` 就是「适配矩阵」；解除适配是软删，不是删行。
+- **两套身份**：后台 `User` 与 B2C `Customer` 不共享表、不共享 token；询价单同时记录操作人（User）与归属客户（Customer）。
+- **询价单**走 `draft → submitted → quoted → expired`，`draft|submitted → cancelled` 为另一条终态路径；报价必须带有效期。
+- **快照**：客户联系方式、收货地址、产品名称/型号/类型在创建时冻结；金额由服务端派生，`null` 表示未报价。
+- **可见性**：B2C 只能看到 `enabled` 且未软删的记录，看不到时返回 404，不暴露存在性。
 
-**Admin**:
-后台运营端应用 — the staff-facing application: RBAC, custody of Equipment / Inquiry / Customer data, system administration. Logged in as `User`.
-_Avoid_: 后台 as a code or module name; gvray-admin (repo/container name, not the concept).
+## 关键路径
 
-**Mall**:
-商城端应用 — the B2C storefront application: anonymous browsing + `Customer` self-service (auth, favorites, history, inquiry, addresses).
-_Avoid_: b2c / B2C 端 as an application or module name (business-model adjective, not a name); storefront, shop, portal.
+```
+apps/admin/src/modules/       后台模块（system / equipment / inquiry / customers / addresses）
+apps/mall/src/modules/        B2C 模块（mall/browse、mall/inquiries、customer-auth、customer-activity）
+packages/domain/src/          业务服务与 DTO（equipment / inquiry / customer-addresses）
+packages/core/src/            共享内核（bootstrap / core / prisma / redis / logging / shared）
+prisma/schema.prisma          31 个模型，单一 schema
+docs/standards/               工程规范（应该怎么做）
+docs/project/                 项目知识（实际是什么）
+```
 
-### Anonymous access
+## 知识文档索引
 
-**Anonymous Visitor**:
-A B2C site visitor who has not authenticated. Has no identity in the system (no userId, no roles, no audit归属). Can browse the Mall application's public catalog GET endpoints (prefix-less routes per ADR 0010; previously `b2c/*`, before that `equipment/*`). Converts to `Customer` upon future self-registration or WeChat OAuth.
-_Avoid_: guest,游客 (those refer to the logged-in demo User account `guest/123456` — see `guest` role in seed), unauthenticated user, anonymous user.
-
-> ⚠️ Distinguish from `guest` role: `guest` is a *logged-in* `User` (backend staff demo account, full RBAC, writes blocked by `GuestWriteGuard`). `Anonymous Visitor` is *not logged in at all* — no JWT, no RBAC, no `request.user`. The two are different axes and must not share terminology.
-
-### Equipment / Filter domain
-
-| Term               | Meaning                                                                                                                                                         |
-| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `EquipmentBrand`   | Brand dictionary (e.g. Bosch, Caterpillar). Snapshotted into Equipment.brandName on creation.                                                                   |
-| `EquipmentCatalog` | Catalog dictionary (product line grouping). Snapshotted into Equipment.catalogName.                                                                             |
-| `FilterType`       | Filter classification dictionary (e.g. air/oil/fuel filter). Referenced by Filter.typeName (loose FK via code).                                                 |
-| `Filter`           | The sellable filter product. Identified by `model` (unique). Has dimension/weight/volume specs, photo/drawing UUIDs, compatibility JSON.                        |
-| `Equipment`        | Equipment档案 — a piece of machinery that uses specific filters. Snapshots brandName+catalogName at creation so historical records survive brand/catalog renames. |
-| `EquipmentFilter`  | Many-to-many association between Equipment and Filter (event-type table, no updatedAt).                                                                         |
-
-### Inquiry domain
-
-| Term          | Meaning                                                                                                                                 |
-| ------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| `Inquiry`     | RFQ (询价单). Customer face: create lands `draft`, submit pushes `submitted`, may cancel until quoted. Status flow: `draft → submitted → quoted → expired`, plus `draft/submitted → cancelled` (cancellation is terminal). `quoted`/`expired` are not cancelleable by the customer. Transitions execute **atomically** (conditional write on the expected status); a conflicting concurrent transition returns 409 and writes nothing. Generated inquiry number format: `INQ{YYYYMM}-{4-digit seq}`. Owns `totalAmount`, but price snapshot/aggregation is the admin-quote domain — Mall leaves prices null. See ADR 0014. |
-| `InquiryLine` | Inquiry line item. Snapshots productName/model/typeName from Filter at creation. Survives Filter hard-delete (filterId set null). Referencing a `filterId` gates on `assertFilterBrowseable` (exists + `status='enabled'` + not soft-deleted). |
-
-### Customer activity domain
-
-| Term               | Meaning                                                                                            |
-| ------------------ | -------------------------------------------------------------------------------------------------- |
-| `CustomerAddress`  | Shipping address. `isDefault` unique per customer (enforced in Service transaction).               |
-| `CustomerFavorite` | Filter favorite (event-type, concurrency-safe idempotent create, hard-delete on unfavorite). A customer may only favorite a *currently available* filter — exists, `status='enabled'`, not soft-deleted (a "当前可用性门禁" shared with browse visibility). Unfavorite is single favoriteId-keyed delete.                                |
-| `CustomerHistory`  | Filter view history (event-type, upsert semantics — repeat view updates visitedAt, no new record). Per-customer retention capped at `HISTORY_LIMIT=100`, oldest evicted inside the recordView write transaction; `(customerId, visitedAt)` indexed. Snapshot projection aligned with favorites (`model/gencode/typeName/photoUuid`+derived `filterAvailable`). See ADR 0013. |
-
-## Technical Vocabulary
-
-| Term                            | Meaning                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | <br />  | <br />                                                                                                                                                                                                                                                                                                                                                                                                         |
-| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | :------ | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `SoftDeleteService`             | Cross-cutting @Global NestJS service. Centralizes soft-delete logic + uniqueness validation for models with `deletedAt`. 3-method deep module: `assertUniqueActive`, `softDelete`, `handleUniqueError`. See ADR 0003.                                                                                                                                                                                                                                                                                                                                                                                                    | <br />  | <br />                                                                                                                                                                                                                                                                                                                                                                                                         |
-| `Completeness-weighted sort`    | 信息齐全加权排序 — the B2C browsing-domain sort rule (anonymous / b2c visibilities only): products with fewer NULL business fields rank first. Order: weighted completeness score DESC → `sortOrder` DESC → `createdAt` DESC (third level guarantees stable pagination). `sortBy` query param is ignored in this domain. Field/weight tables are per-module data; the mechanism is shared. See ADR 0005 增补.                                                                                                                                                                                                                      | <br />  | <br />                                                                                                                                                                                                                                                                                                                                                                                                         |
-| `User response projection`      | The single private seam in `UsersService` (`findUserForResponse` + `USER_RESPONSE_SELECT`) that owns how a `User` is re-queried and mapped to `UserResponseDto`. Centralizes the relation select (roles/department/positions) so scalar fields can't silently drift per endpoint. The paginated list uses `USER_LIST_SELECT` (description intentionally excluded).                                                                                                                                                                                                                                                       | <br />  | <br />                                                                                                                                                                                                                                                                                                                                                                                                         |
-| `Role-mutation guard`           | The private `assertRoleMutationAllowed` seam in `UsersService` owning the common precondition for role changes: target exists → can't edit self → super-admin hierarchy ladder → roleIds valid. Kept separate from each mutation's role-specific super-admin rules.                                                                                                                                                                                                                                                                                                                                                      | <br />  | <br />                                                                                                                                                                                                                                                                                                                                                                                                         |
-| `Permission-cache invalidation` | `PermissionCacheService.invalidateUser(userId)` / `invalidateRole(roleId)` — intent-named invalidators. Any mutation changing a User's effective permissions must call one of these; the raw `del` is private (per-Redis key). RolesService previously re-implemented brand/role-scoped invalidation, now sunk into the cache module. ⚠️ Known gap: a permission-mutation path still misses invalidation — status and re-check method live in `AGENTS.md`「已知缺陷与待确认」, not here (this glossary defines terms, not status).                                                                                                | <br />  | <br />                                                                                                                                                                                                                                                                                                                                                                                                         |
-| `Data-scope (metadata-only)`    | `Role.dataScope` + `RoleDepartment` + `DataScopeService.assignDataScopeToRole`/`getRoleDataScope` are real management APIs, but data-scope is **recorded, never enforced**: no business query filters by data scope, and business tables have no `departmentId` column to filter on. The former enforcement methods (`buildDataScopeQuery`/`getUserDataScope`) were deleted as grep-verified dead code. Do not assume data-scope gates any data until a future change wires dedicated owner/department columns into business queries.                                                                                    | <br />  | <br />                                                                                                                                                                                                                                                                                                                                                                                                         |
-| `Single-source filter seam`     | The B2C weighted-sort path derives raw SQL `conditions` from the already-normalized Prisma `where` via a single builder (e.g. `EquipmentService.buildWeightedConditions`), so the `$queryRaw` list and the `count()` share one filter source and can't diverge. Keyword is read back from `where.OR` (model/brandName) as an `ILIKE`. ⚠️ `FiltersService`/`CatalogsService` still build their conditions in parallel — same pattern, tracked for a follow-up consolidation.                                                                                                                                              | <br />  | <br />                                                                                                                                                                                                                                                                                                                                                                                                         |
-| `pg_advisory_xact_lock`         | PostgreSQL transaction-scoped advisory lock. Used in `InquiriesService.generateInquiryNo()` to serialize same-month inquiry number generation.                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | <br />  | <br />                                                                                                                                                                                                                                                                                                                                                                                                         |
-| `Request-logging module`        | Deep `packages/core/src/logging/` module owning **how a request gets logged**: pino transport+redact, `request#id` correlation (exposed as `@RequestId()`), and the outermost global interceptor whose single branch emits success / slow(> LOG\_SLOW\_MS, +body) / failure(error+stack, once) access logs. `HttpExceptionFilter` does NOT log — it only shapes the response. pino is the sole real adapter (one-adapter seam, no abstract Logger interface). Intentionally kept distinct from `OperationLogInterceptor` (DB audit → `OperationLog.requestId`), which reads the correlation id via `@RequestId()`, not pino internals. | <br />  | <br />                                                                                                                                                                                                                                                                                                                                                                                                         |
-| `Db-bootstrap module`           | Deep module owning **how the app's database is brought up at container start**: fail-closed migration check (missing `prisma/migrations/` → refuse to sync, never `db push`) → `prisma migrate deploy` → fresh-DB seed heuristic (user count 0 → seed). Single entry point with injected execution adapters (run migration / count users / run seed); the `entrypoint.sh` shell is a thin adapter that calls it and execs the CMD. Deliberately does NOT own seed content (that stays in `prisma/seed.ts`). See ADR 0007.                                                                                                | <br />  | <br />                                                                                                                                                                                                                                                                                                                                                                                                         |
-| `Baseline-drift gate`           | The pre-baseline check that the live database's current state exactly matches `schema.prisma` (Prisma `migrate diff --from-url → --to-schema-datamodel`). Contract: empty diff output = no drift (proceed to generate baseline); non-empty = drift (abort baseline, surface diff); command failure (e.g. cannot connect) = hard error, NOT drift. Returns a structured `DriftReport`; the distinction between "drifted" and "unreachable" must never collapse into one error. Companion of `Db-bootstrap module` (same family, separate interface — baseline is one-shot offline, bootstrap runs per container start).   | <br />  | <br />                                                                                                                                                                                                                                                                                                                                                                                                         |
-| `ILIKE`                         | PostgreSQL case-insensitive LIKE. Used for keyword search across equipment/inquiry/customer modules (instead of full-text search — see proposal Q7).                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | <br />  | <br />                                                                                                                                                                                                                                                                                                                                                                                                         |
-| `B2C Customer JWT realm`        | 独立于后台 `User` 认证域 (ADR 0009) 的 B2C 客户登录域：Mall 应用 `POST auth/login                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | refresh | logout`，凭证 username/email/phoneNumber 任一 + 密码，JWT payload 带 `  customerId`。令牌经 `  JwtService`签发，会话经纯 Redis 的`SessionStore`深接缝承载（后台`TokenService`与新`CustomerTokenService`均为其薄适配器，前者`user`命名空间+DB 归档，后者`customer`命名空间纯 Redis）。由`CustomerJwtStrategy`/`CustomerJwtGuard`/`@CurrentCustomer()`承载。与后台`JwtAuthGuard`/`@CurrentUser()`**严格互斥**：customer token 只被`CustomerJwtGuard`识别，user token 只被`JwtAuthGuard\` 识别。 |
-| `SessionStore`                  | 纯 Redis 的会话存储深接缝：小接口 `store/verify/revoke(subjectId, token, meta, ns)`，按注入命名空间取 key，不知道 User/Customer、不碰 Prisma（ADR 0009）。两个薄适配器消费它：后台 `TokenService`（`user` 命名空间 + `prisma.refreshToken` DB 归档）、`CustomerTokenService`（`customer` 命名空间、纯 Redis 无 DB 归档）。                                                                                                                                                                                                                                                                                                                                                                | <br />  | <br />                                                                                                                                                                                                                                                                                                                                                                                                         |
-| `authenticateByRealm`（缓做）       | 曾提议把两套 JWT 校验（后台/客户）收敛为 `authenticateByRealm(token, realm)` 深接缝，但本期只有 Customer 一个消费者→假设接缝，故不建（ADR 0009；ADR 0010 决策 12 重述触发条件：第三个 realm 出现，或两 strategy 产生真实共享行为——Monorepo 拆分使两 strategy 分居两 app，core 里建接缝会重新耦合两域）。届时两套 strategy/guard/decorator 退化为薄适配器。 |                                                                                                                                                                                                                                                                                                                                                                                                                                        | <br />  | <br />                                                                                                                                                                                                                                                                                                                                                                                                         |
-| `Event-type table`              | A table with no `updatedAt` and (typically) no soft-delete service calls. Examples: `EquipmentFilter`, `CustomerFavorite`, `CustomerHistory`. Semantics: "create-and-forget, delete-and-remove".                                                                                                                                                                                                                                                                                                                                                                                                                         | <br />  | <br />                                                                                                                                                                                                                                                                                                                                                                                                         |
-| `Customer ownership-based authorization` | 客户域授权模型（ADR 0011）：`Customer` 无 RBAC/roleKeys/permissions，受保护接口由 `CustomerJwtGuard` + `@CurrentCustomer()` 注入身份，Service 方法以 `customerId` 为首参做**归属校验**（如 `findOneForCustomer(customerId, id)`）。与后台 `User` 的 RBAC 完全隔离。 |
-| `Customer token statelessness` | 客户 access token 无状态取舍（ADR 0011）：`CustomerJwtStrategy.validate` 不查 DB，被禁用/软删的客户在 access TTL（默认 5m）内仍可调用受保护接口；`logout` 仅撤销 refresh token（access JTI），已签发 access 残留至 TTL；业务状态仅在 `refresh` 路径校验（`customer.status`）。即时封禁/强制撤销需重新评估无状态。 |
-| `Customer auth rate limiting` | 客户认证端点限流（ADR 0011）：`login` 10 req/min、`refresh` 30 req/min（`@Throttle`），**仅 IP 级**，不做账户级失败锁定（避免账号枚举/DoS）。全局 `ThrottlerGuard` 1000 req/min 对爆破过宽，故单独收紧。 |
-| `Inquiry response projection` | 询价域响应投影接缝 — `InquiriesService` 内的单一私有接缝，单点拥有「详情怎么读」（`inquiryLines` 的未软删过滤 + `sortOrder`/`createdAt` 排序读取形状，常量 `INQUIRY_DETAIL_INCLUDE`）与「读出来怎么投影」（`projectInquiry` / `projectInquiryDetail`）。9 个出口共用；详情 DTO 继承主体 DTO、明细元素直接复用 `InquiryLineResponseDto`，「详情缺字段」这一危险方向的漂移在结构上不可能发生。对齐 `User response projection` 先例。Admin 明细行端点（`InquiryLinesService`）保留自身投影，不并入。 |
-
-### Documentation layers (文档层)
-
-四个位置各只承载一类内容，**不要用同义词互相指代**——这是本仓最容易混的一组词。（`Experience library` 物理上位于 `docs/` 之下，但仍按内容类型单独命名，不与 `Human docs` 混称。）
-
-| Term | Meaning |
+| 文档 | 回答的问题 |
 | --- | --- |
-| `Corpus`（语料目录） | `.agents/project/` — 仓库**唯一**的、面向 agent 的规范摘要目录。取用方式由 `AGENTS.md` 的任务路由表决定，不默认全量读取。 |
-| `Human docs`（正式文档） | `docs/` — 面向人的文档根层：契约与规程长文档（响应格式、配置、部署、项目结构）与 `docs/adr/` 的决策记录。 |
-| `Experience library`（经验库） | `docs/experience/` — `docs/` 的子层，2026-09-22 由 `hermes/` 改名而来：踩坑（`pitfalls/`）、工程模式（`patterns/`）。只记"为什么 / 别踩"，不记当前形态。原 `decisions/` 桶已取消——ADR 结论归 `docs/adr/` 目录本身（不建索引），变更决策摘要归 `openspec/changes/archive/`。 |
-| `Glossary`（领域词典） | 本文件 `CONTEXT.md` — 只定义术语，不含实现细节。 |
+| [`project/architecture.md`](docs/project/architecture.md) | 系统如何分层、模块如何依赖、请求怎么走、怎么部署 |
+| [`project/domain-model.md`](docs/project/domain-model.md) | 有哪些业务概念、什么关系、哪些不变量不能破 |
+| [`project/business-flows.md`](docs/project/business-flows.md) | 浏览选型、登录、询价、报价、收藏各自怎么流转 |
+| [`project/data-model.md`](docs/project/data-model.md) | 31 张表怎么分组、有哪些约束与快照 |
+| [`project/integrations.md`](docs/project/integrations.md) | 微信登录、Redis、PostgreSQL 怎么接 |
 
-_Avoid_: 用「知识库」统称以上任一（经验库与 `.agents/project/` 都曾自称"知识库"，但指的不是同一样东西）；把 `.agents/project/` 叫「主题文档 / 场景文档」（`docs/ai-engineering-*.md` 的旧叫法，该批文件已删）；**用 `hermes` 指代经验库**（2026-09-22 已改名 `docs/experience/`）；把 `docs/` 叫「根目录大文档」（monorepo 之前的说法）。
+工程规范入口：[`docs/standards/README.md`](docs/standards/README.md)；Agent 硬规则：[`AGENTS.md`](AGENTS.md)。
 
-## Conventions
+## 已知限制
 
-- **IDs**: All business entities use `Int` autoincrement PK + `{entity}Id String @unique @default(uuid())` UUID business ID. The `id` is never exposed in API responses (use `@Exclude()`).
+- 报价之后没有出口：客户无法下单，系统不发任何通知（无短信/邮件/模板消息）。
+- 询价过期没有调度：`expiresAt` 只用于派生展示态，状态迁移需人工触发。
+- 客户不能修改已创建的询价明细，只能新建或取消。
+- 仓库内有 9 个 `.env.*` 与 17MB 数据 dump 已入库；三处生产 `JWT_SECRET` 与开发环境同值（详见 `SECURITY.md` 与 `docs/standards/security.md` 的 `SEC-01`～`SEC-03`）。
 
-- **Soft delete**: Business tables (9) have `deletedAt DateTime?` + `@@index([deletedAt])`. Soft-deleted records are excluded from list queries (`where.deletedAt = null`) but still occupy DB unique constraints.
+## 维护信息
 
-- **Audit fields**: Admin-facing tables have `createdById`/`updatedById` (FK to User.userId). B2C tables (Customer, CustomerAddress, CustomerFavorite, CustomerHistory) do NOT.
+| 文档 | 建立 | 最后核对 |
+| --- | --- | --- |
+| `CONTEXT.md` | 2026-12-03 | 2026-12-03 |
+| `project/architecture.md` | 2026-12-03 | 2026-12-03 |
+| `project/domain-model.md` | 2026-12-03 | 2026-12-03 |
+| `project/business-flows.md` | 2026-12-03 | 2026-12-03 |
+| `project/data-model.md` | 2026-12-03 | 2026-12-03 |
+| `project/integrations.md` | 2026-12-03 | 2026-12-03 |
 
-- **Enums as constants**: No Prisma enums. Enum-like values are `String` columns + const arrays in `packages/core/src/shared/constants/*.constant.ts` (e.g. `EQUIPMENT_ENGINE_ENERGY`, `INQUIRY_STATUS`).
-
-- **Permission codes**: Format `{module}:{resource}:{action}` (e.g. `equipment:brand:list`). Defined in `packages/core/src/shared/constants/permissions.constant.ts`. Never hardcoded.
-
-<br />
+复核触发：新增或删除业务领域、状态机变化、数据表增删、外部服务替换、应用边界调整。各文档的「待确认」小节在取得证据后应转为事实并移除条目。

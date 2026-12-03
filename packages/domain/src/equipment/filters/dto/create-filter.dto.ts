@@ -4,6 +4,7 @@ import {
   IsOptional,
   IsNumber,
   IsInt,
+  IsIn,
   IsNotEmpty,
   Min,
   Max,
@@ -128,6 +129,7 @@ export class CreateFilterDto {
   })
   @IsOptional()
   @IsString()
+  @IsIn(['enabled', 'disabled'])
   @MaxLength(16)
   status?: string;
 }

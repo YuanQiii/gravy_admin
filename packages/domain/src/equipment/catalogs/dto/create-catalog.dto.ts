@@ -3,6 +3,7 @@ import {
   IsString,
   IsOptional,
   IsInt,
+  IsIn,
   IsNotEmpty,
   Min,
   Max,
@@ -40,6 +41,7 @@ export class CreateCatalogDto {
   })
   @IsOptional()
   @IsString()
+  @IsIn(['enabled', 'disabled'])
   @MaxLength(16)
   status?: string;
 }

@@ -3,6 +3,7 @@ import {
   IsString,
   IsOptional,
   IsInt,
+  IsIn,
   IsNotEmpty,
   IsNumber,
   Min,
@@ -109,6 +110,7 @@ export class CreateEquipmentDto {
   })
   @IsOptional()
   @IsString()
+  @IsIn(['enabled', 'disabled'])
   @MaxLength(16)
   status?: string;
 }

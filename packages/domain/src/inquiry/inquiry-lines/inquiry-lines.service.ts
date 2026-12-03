@@ -9,6 +9,7 @@ import { Prisma } from '@prisma/client';
 import { PrismaService, BaseService, SoftDeleteService, PaginationData } from '@gvray/core';
 import { InquiryPricingService } from '../pricing/inquiry-pricing.service';
 import { toMoney } from '../pricing/money';
+import { ACTIVE_FILTER_WHERE } from '../../equipment/filters/active-filter';
 
 import { CreateInquiryLineDto } from './dto/create-inquiry-line.dto';
 import { UpdateInquiryLineDto } from './dto/update-inquiry-line.dto';
@@ -136,10 +137,10 @@ export class InquiryLinesService extends BaseService {
         typeName?: string;
       } = {};
       if (filterId && filterId !== existing.filterId) {
-        const filter = await tx.filter.findUnique({
-          where: { filterId },
+        const filter = await tx.filter.findFirst({
+          where: { filterId, ...ACTIVE_FILTER_WHERE },
         });
-        if (!filter || filter.deletedAt) {
+        if (!filter) {
           throw new NotFoundException('EQUIPMENT_FILTER_NOT_FOUND');
         }
         snapshot.productName = filter.model;
@@ -228,10 +229,10 @@ export class InquiryLinesService extends BaseService {
     dto: { filterId?: string | null; productName?: string | null },
   ): Promise<{ productName: string; model: string | null; typeName: string | null }> {
     if (dto.filterId) {
-      const filter = await tx.filter.findUnique({
-        where: { filterId: dto.filterId },
+      const filter = await tx.filter.findFirst({
+        where: { filterId: dto.filterId, ...ACTIVE_FILTER_WHERE },
       });
-      if (!filter || filter.deletedAt) {
+      if (!filter) {
         throw new NotFoundException('EQUIPMENT_FILTER_NOT_FOUND');
       }
       return {

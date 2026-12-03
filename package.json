@@ -17,6 +17,7 @@
     "start:mall": "cross-env NODE_ENV=production node dist/apps/mall/apps/mall/src/main.js",
     "start:mall:dev": "cross-env NODE_ENV=development nest start --watch --config apps/mall/nest-cli.json",
     "lint": "eslint \"{apps,packages,test}/**/*.ts\" --fix",
+    "check:constraints": "node scripts/check-constraints.mjs",
     "test": "cross-env NODE_ENV=test jest",
     "test:watch": "cross-env NODE_ENV=test jest --watch",
     "test:cov": "cross-env NODE_ENV=test jest --coverage",
@@ -47,9 +48,7 @@
     "docker:up": "docker compose up",
     "docker:down": "docker compose down -v --remove-orphans",
     "docker:logs": "docker compose logs -f app",
-    "openspec:sync-skills": "ts-node scripts/sync-openspec-skills.ts",
-    "openapi:export": "ts-node scripts/export-openapi.ts",
-    "docs:check": "node scripts/check-docs.mjs"
+    "openapi:export": "ts-node scripts/export-openapi.ts"
   },
   "dependencies": {
     "@nestjs/common": "^11.1.2",
@@ -234,5 +233,8 @@
   "prisma": {
     "seed": "ts-node prisma/seed.ts"
   },
-  "packageManager": "pnpm@9.15.9"
+  "packageManager": "pnpm@9.15.9",
+  "engines": {
+    "node": ">=22"
+  }
 }

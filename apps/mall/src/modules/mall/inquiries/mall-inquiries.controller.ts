@@ -17,7 +17,10 @@ import { ResponseUtil } from '@gvray/core';
 /**
  * 商城客户自助询价。身份仅来自 `@CurrentCustomer()`（CustomerJwtGuard 注入），
  * 请求体不含 customerId（forbidNonWhitelisted 拒绝任何身份字段）。
- * 不暴露状态流转端点（PATCH status 仅后台）。
+ *
+ * 状态流转只暴露客户有权做的两件事 —— `POST :id/submit`、`POST :id/cancel`；
+ * 报价（`submitted → quoted`）与过期（`quoted → expired`）只存在于后台
+ * `PATCH /inquiry/inquiries/:id/status`，此处不提供。
  */
 @ApiTags('商城客户询价')
 @ApiBearerAuth('JWT-auth')
