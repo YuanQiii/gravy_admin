@@ -82,6 +82,7 @@
 - `SEC-03`：已统一为 22（engines / CI / 两个 Dockerfile / 三份文档），并纳入脚本检查；镜像构建未复测（本机 Docker daemon 未运行）。
 - 首次 PR 运行暴露 lint 棘轮的 6 个 prettier error（来自基线提交 `2861695`），已用 `prettier --write` 修复（`2a6eed3`），未改逻辑与断言。
 - `main` 当前**没有分支保护**（`Branch not protected`）：CI 全绿只是可见状态，红灯不会阻止合并。若要把它变成合并门禁，需在仓库设置里启用 required status checks。
+- **纯文档 PR 不触发本工作流**：`ci.yml` 的 `paths` 排除了 `**.md`，而 `paths` 按整个 PR 的 diff 判定。PR 里夹带代码改动时照常运行（如 `4af7c8f` 触发了 run 47055959301），只有「整个 PR 全是 Markdown」时三个 job 都不跑——此时 `DOC-02` / `DOC-03` 恰好不执行。修复方向：把 `constraints` 拆成无 `paths` 过滤的独立工作流。
 - lint / 格式基线：沿用 CI 现有棘轮，本次未复测数值，以其注释记录为准。
 
 ## 9. 维护

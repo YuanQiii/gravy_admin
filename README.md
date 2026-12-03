@@ -137,7 +137,7 @@ Typical NestJS starters only give you a skeleton — the parts an enterprise pro
 |:---|:---|
 | [docs/standards/](docs/standards/README.md) | Engineering standards: code / architecture / testing / security / delivery / documentation, each clause carrying its evidence |
 | [CONTEXT.md](CONTEXT.md) | Project knowledge entry: what it is, domain concepts, inquiry flow, data model, integrations |
-| [AGENTS.md](AGENTS.md) | Agent entry point: routing table + 15 hard rules |
+| [AGENTS.md](AGENTS.md) | Agent entry point: routing table + hard rules (count kept in the standards index) |
 | [docs/engineering/machine-constraints.md](docs/engineering/machine-constraints.md) | Snapshot: which clauses are machine-checked, how, and with what evidence |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Local setup, commit conventions, checks to run before a PR |
 

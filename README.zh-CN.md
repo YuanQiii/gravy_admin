@@ -137,7 +137,7 @@ docker/                 # Docker 部署配置
 |:---|:---|
 | [docs/standards/](docs/standards/README.md) | 工程规范：代码 / 架构 / 测试 / 安全 / 交付 / 文档，每条条款带依据 |
 | [CONTEXT.md](CONTEXT.md) | 项目知识入口：是什么、领域概念、询价流程、数据模型、外部集成 |
-| [AGENTS.md](AGENTS.md) | Agent 入口：指路表 + 15 条硬规则 |
+| [AGENTS.md](AGENTS.md) | Agent 入口：指路表 + 硬规则（条数见规范索引） |
 | [docs/engineering/machine-constraints.md](docs/engineering/machine-constraints.md) | 快照：哪些条款已机器化、怎么查、有什么证据 |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | 本地启动、提交约定、PR 前必须通过的检查 |
 
