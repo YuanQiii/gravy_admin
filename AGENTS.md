@@ -1,6 +1,6 @@
 # AGENTS.md
 
-AI 编码助手的项目入口。这里只有两件事：**去哪读**、**哪些规则无条件执行**。详细规范在 `docs/standards/`，业务知识在 `CONTEXT.md`（知识体系建立后补齐）。
+AI 编码助手的项目入口。这里只有两件事：**去哪读**、**哪些规则无条件执行**。详细规范在 `docs/standards/`，业务知识在 `CONTEXT.md`。
 
 ## 这个仓库是什么
 
@@ -17,6 +17,7 @@ GVRAY 是滤清器选型与询价（RFQ）平台。pnpm monorepo：`apps/admin`�
 | 提交、开 PR、执行不可逆命令 | [`docs/standards/delivery.md`](docs/standards/delivery.md) |
 | 写或改文档、规范 | [`docs/standards/documentation.md`](docs/standards/documentation.md) |
 | 不知道从哪开始 | [`docs/standards/README.md`](docs/standards/README.md) |
+| 想了解项目是什么、业务概念与流程 | [`CONTEXT.md`](CONTEXT.md) |
 
 ## 硬规则
 
