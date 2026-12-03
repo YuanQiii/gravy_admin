@@ -47,8 +47,7 @@
     "docker:up": "docker compose up",
     "docker:down": "docker compose down -v --remove-orphans",
     "docker:logs": "docker compose logs -f app",
-    "openapi:export": "ts-node scripts/export-openapi.ts",
-    "docs:check": "node scripts/check-docs.mjs"
+    "openapi:export": "ts-node scripts/export-openapi.ts"
   },
   "dependencies": {
     "@nestjs/common": "^11.1.2",
