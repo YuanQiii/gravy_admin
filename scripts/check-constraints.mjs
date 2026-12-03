@@ -26,6 +26,9 @@ const ROOT = path.resolve(arg('--root', process.cwd()));
 const TRACKED_LIST = arg('--tracked-list', null);
 const WORKSPACES = ['apps/admin', 'apps/mall', 'packages/core', 'packages/domain'];
 
+/** 受支持的 Node 主版本下限（SEC-03）。低于此值视为 EOL。 */
+const MIN_NODE_MAJOR = 22;
+
 /** 已入库 .env 的存量基线（SEC-01：冻结，不再新增）。复审：Node 基线与凭据迁移完成后移除。 */
 const ENV_BASELINE = new Set([
   '.env.development',
@@ -176,6 +179,53 @@ function checkEnvTracked(tracked) {
   notes.push(`环境变量：已入库 ${envs.length} 个（基线 ${ENV_BASELINE.size} 个，冻结）`);
 }
 
+function checkNodeBaseline() {
+  const pkgPath = path.join(ROOT, 'package.json');
+  if (!fs.existsSync(pkgPath)) {
+    notes.push('Node 基线：无 package.json，跳过');
+    return;
+  }
+  const sources = [];
+  const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
+  const engines = pkg.engines && pkg.engines.node;
+  const engineMajor = engines ? Number((engines.match(/(\d+)/) || [])[1]) : NaN;
+  sources.push(['package.json engines.node', engineMajor]);
+
+  const ciPath = path.join(ROOT, '.github/workflows/ci.yml');
+  if (fs.existsSync(ciPath)) {
+    const m = fs.readFileSync(ciPath, 'utf8').match(/node-version:\s*['"]?(\d+)/);
+    sources.push(['ci.yml node-version', m ? Number(m[1]) : NaN]);
+  }
+  for (const df of ['Dockerfile', 'Dockerfile.mall']) {
+    const p = path.join(ROOT, df);
+    if (!fs.existsSync(p)) continue;
+    const m = fs.readFileSync(p, 'utf8').match(/ARG NODE_VERSION=(\d+)/);
+    sources.push([`${df} ARG NODE_VERSION`, m ? Number(m[1]) : NaN]);
+  }
+  for (const d of ['README.md', 'README.zh-CN.md', 'CONTRIBUTING.md']) {
+    const p = path.join(ROOT, d);
+    if (!fs.existsSync(p)) continue;
+    const m = fs.readFileSync(p, 'utf8').match(/Node\.js\s*>=\s*(\d+)/);
+    if (m) sources.push([d, Number(m[1])]);
+  }
+
+  const missing = sources.filter(([, v]) => !Number.isFinite(v));
+  if (missing.length) {
+    for (const [k] of missing) fail('SEC-03', `${k} 未声明 Node 版本`);
+    return;
+  }
+  const values = [...new Set(sources.map(([, v]) => v))];
+  if (values.length !== 1) {
+    fail('SEC-03', `Node 基线不一致：${sources.map(([k, v]) => `${k}=${v}`).join('，')}`);
+    return;
+  }
+  if (values[0] < MIN_NODE_MAJOR) {
+    fail('SEC-03', `Node 基线 ${values[0]} 低于受支持下限 ${MIN_NODE_MAJOR}（EOL 版本）`);
+    return;
+  }
+  notes.push(`Node 基线：${sources.length} 处声明一致为 ${values[0]}`);
+}
+
 function checkClauseRefs(tracked) {
   const standards = tracked.filter((f) => f.startsWith('docs/standards/') && f.endsWith('.md'));
   const defined = new Set();
@@ -200,6 +250,7 @@ function checkClauseRefs(tracked) {
 }
 
 const tracked = listTracked();
+checkNodeBaseline();
 checkDependencyBoundaries();
 checkDocLinks(tracked);
 checkEnvTracked(tracked);

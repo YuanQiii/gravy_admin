@@ -7,7 +7,7 @@
 
 ## 环境要求
 
-- Node.js >= 20
+- Node.js >= 22
 - pnpm >= 9（`corepack enable` 即可）
 - PostgreSQL >= 17、Redis >= 6.0（或直接用 Docker 起）
 

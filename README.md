@@ -27,7 +27,7 @@ NestJS 11 · Prisma 6 · TypeScript 5 · PostgreSQL 17 · Redis 6 · Swagger · 
 
 ### Requirements
 
-- Node.js >= 20
+- Node.js >= 22
 - pnpm >= 9 (built into Corepack, run `corepack enable`)
 - PostgreSQL >= 17
 - Redis >= 6.0
@@ -138,6 +138,7 @@ Typical NestJS starters only give you a skeleton — the parts an enterprise pro
 | [docs/standards/](docs/standards/README.md) | Engineering standards: code / architecture / testing / security / delivery / documentation, each clause carrying its evidence |
 | [CONTEXT.md](CONTEXT.md) | Project knowledge entry: what it is, domain concepts, inquiry flow, data model, integrations |
 | [AGENTS.md](AGENTS.md) | Agent entry point: routing table + 15 hard rules |
+| [docs/engineering/machine-constraints.md](docs/engineering/machine-constraints.md) | Snapshot: which clauses are machine-checked, how, and with what evidence |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Local setup, commit conventions, checks to run before a PR |
 
 ## 🌐 Companion Frontend

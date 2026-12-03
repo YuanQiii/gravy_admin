@@ -2,10 +2,11 @@
 
 > **本文是快照，不是规范正文。** 它不定义新条款、不参与条款编号、不计入规范正文行数预算，只按编号引用既有条款。
 > 本次实施日期 2026-12-03 ｜ 对应提交（阶段 ①）`11ca32e`、（阶段 ②）`1f4422b` ｜ 工作区起始状态：`main` 分支，无未提交改动
+> 同日修复轮次：`SEC-03`（Node 基线统一 + 检查）、`GIT-06`（CODEOWNERS 规则）、知识待确认 3 项
 
 ## 1. 适用范围
 
-覆盖 `docs/standards/` 中**可由工具判定**的条款：依赖方向（`ARCH-01`、`ARCH-02`）、文档引用（`DOC-02`、`DOC-03`）、环境变量入库（`SEC-01`）。其余条款（`SEC-02`、`SEC-03`、`ARCH-07`、`ARCH-08`、`CODE-03`～`CODE-06`、`TEST-03`、`GIT-01`、`GIT-02`）仍由 Agent 指令与人工评审执行，见 §7。
+覆盖 `docs/standards/` 中**可由工具判定**的条款：依赖方向（`ARCH-01`、`ARCH-02`）、文档引用（`DOC-02`、`DOC-03`）、环境变量入库（`SEC-01`）、运行时基线（`SEC-03`）。其余条款（`SEC-02`、`ARCH-07`、`ARCH-08`、`CODE-03`～`CODE-06`、`TEST-03`、`GIT-01`、`GIT-02`）仍由 Agent 指令与人工评审执行，见 §7。
 
 ## 2. 实施前的约束能力（现状）
 
@@ -17,6 +18,7 @@
 | 4 | lint 棘轮 | eslint + error 计数 | CI `lint-ratchet` | 已接入待验证 |
 | 5 | apps 互引 / 深路径 import | eslint `no-restricted-imports` | CI `lint-ratchet`（仅改动文件） | 已验证生效（字面 specifier）；**相对路径可绕过**，见 §4 |
 | 6 | 依赖方向 `core → domain` | 无 | — | 存在但未接入（无规则） |
+| 7 | Node 运行时基线一致 | 无 | — | 存在但未接入（四处声明不一致） |
 
 ## 3. 新增约束与门禁强度
 
@@ -27,6 +29,7 @@
 | 文档链接不得悬空 | `DOC-02` | 脚本遍历 Markdown 链接 | 本地 CLI、CI `constraints` | 本地门禁 / CI 阻断 |
 | 条款引用必须存在 | `DOC-03` | 脚本比对定义与引用 | 本地 CLI、CI `constraints` | 本地门禁 / CI 阻断 |
 | 不得新增入库 `.env.*` | `SEC-01` | 脚本比对 `git ls-files` 与基线 | 本地 CLI、CI `constraints` | 本地门禁 / CI 阻断（只拦新增） |
+| Node 基线四处一致且非 EOL | `SEC-03` | 脚本比对 engines / CI / Dockerfile / README | 本地 CLI、CI `constraints` | 本地门禁 / CI 阻断 |
 
 `AGENTS.md` 与规范正文本身**不计入**机器约束：它们是软性引导，硬规则通过上述检查或人工评审落地。
 
@@ -38,7 +41,7 @@
 
 | 文件 | 改动 |
 | --- | --- |
-| `scripts/check-constraints.mjs` | 新增；四项检查的聚合入口，任一失败即非零退出 |
+| `scripts/check-constraints.mjs` | 新增；五项检查的聚合入口，任一失败即非零退出 |
 | `eslint.config.mjs` | 新增 `packages/core/**` 的 `no-restricted-imports` 块（位于 `packages/**` 之后，覆盖而非叠加） |
 | `package.json` | 新增 `check:constraints` 脚本 |
 | `.github/workflows/ci.yml` | 新增 `constraints` job，调用 `pnpm check:constraints` |
@@ -57,15 +60,15 @@
 | 5 | eslint core→domain | `node node_modules/eslint/bin/eslint.js <探针> -f json` | 非零 | `packages/core/src/index.ts` 仅存基线 error | `ruleId: no-restricted-imports`，消息含 `ARCH-01` | 拦截成功，探针已删 |
 | 6 | 类型检查 | `tsc -p <4 个 workspace> --noEmit` | 0 | 四个全 0 | — | 通过 |
 | 7 | 单元测试 | `jest --selectProjects core domain`、`admin mall` | 0 | 54 suites / 365 tests 全通过 | — | 通过 |
-| 8 | CI `constraints` job | GitHub Actions | — | — | — | **未运行**（未推送，无运行记录） |
-| 9 | 分支 Required Checks | GitHub 分支保护 | — | — | — | **未验证**（无远程仓库设置读取权限） |
+| 8 | Node 基线 | `node scripts/check-constraints.mjs` | 0 | 7 处声明一致为 22 | 夹具四处均为 20 → `[SEC-03] Node 基线 20 低于受支持下限 22` | 拦截成功 |
+| 9 | CI `constraints` job | GitHub Actions | — | — | — | **未运行**（未推送，无运行记录） |
+| 10 | 分支 Required Checks | GitHub 分支保护 | — | — | — | **未验证**（无远程仓库设置读取权限） |
 
 ## 7. 未自动化的规则
 
 | 条款 | 原因 | 替代手段 | 风险 |
 | --- | --- | --- | --- |
 | `SEC-02` 生产密钥不得与开发同值 | 需读取 `.env` 明文并逐键比对，属凭据处理 | 人工核对，`SECURITY.md` 记录现状 | 高 |
-| `SEC-03` Node 基线一致且非 EOL | 版本统一尚未执行（本轮不改 Dockerfile / README） | 人工检查四处 | 中 |
 | `SEC-08` 禁止新增数据转储 | 无法区分「合法迁移脚本」与「转储」 | 人工评审 | 中 |
 | `ARCH-07` 软删 / `ARCH-08` 保存点 | 依赖语义判断，静态规则误报率高 | Agent 指令 + 评审 | 高 |
 | `CODE-03`～`CODE-06` | 装饰器组合、错误码语义需上下文 | Agent 指令 + 评审 | 中 |
@@ -75,7 +78,8 @@
 ## 8. 存量与收敛
 
 - `.env.*` 入库：9 个，已列为基线（`ENV_BASELINE`），只拦新增；复审条件：凭据迁移完成后删除基线。
-- `SEC-02` / `SEC-03`：现状违规，未进入任何机器检查（见 §7）。
+- `SEC-02`：现状违规，未进入任何机器检查（见 §7）；密钥轮换需与部署协同，不属本轮。
+- `SEC-03`：已统一为 22（engines / CI / 两个 Dockerfile / 三份文档），并纳入脚本检查；镜像构建未复测（本机 Docker daemon 未运行）。
 - lint / 格式基线：沿用 CI 现有棘轮，本次未复测数值，以其注释记录为准。
 
 ## 9. 维护

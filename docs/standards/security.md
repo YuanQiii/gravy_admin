@@ -17,8 +17,12 @@
 **SEC-02｜生产环境的密钥不得与开发环境同值。**
 依据：三处 `.env.production` 的 `JWT_SECRET` 与同目录 `.env.development` 逐字节相同（`md5sum` 比对一致）；`SECURITY.md` 的「生产 JWT 密钥与开发环境未分离」一节。
 
-**SEC-03｜Node.js 基线在 `package.json` 的 `engines`、CI、`Dockerfile`、README 四处同值，且处于官方支持期（本项目定为 22）。**
-依据：`Dockerfile` 与 `Dockerfile.mall` 的 `ARG NODE_VERSION=20`；`.github/workflows/ci.yml` 的 `node-version: 22`；`README.md` 的 `Node.js >= 20`；`package.json` 无 `engines` 字段。Node.js 20 已于 2026-04-30 结束支持（nodejs.org 发布计划，检索日 2026-12-03）。
+### 1.1 运行时基线
+
+> 本节条款：现状 已存在｜规范属性 新增建议｜执行方式 工具 + 人工｜执行时机 提交前 + 评审时
+
+**SEC-03｜Node.js 基线在 `engines`、CI、`Dockerfile`、文档四类来源中同值，且处于官方支持期（本项目定为 22）。**
+依据：`Dockerfile` 与 `Dockerfile.mall` 的 `ARG NODE_VERSION=22`；`.github/workflows/ci.yml` 的 `node-version: 22`；`package.json` 的 `engines.node`；`README.md` / `README.zh-CN.md` / `CONTRIBUTING.md` 的 `Node.js >= 22`。Node.js 20 已于 2026-04-30 结束支持（nodejs.org 发布计划，检索日 2026-12-03），故下限取 22。检查入口：`pnpm check:constraints` 的 Node 基线项。
 
 ## 2. 访问控制
 
