@@ -1,4 +1,12 @@
 # 所有权：指令文件与知识载体是"团队共用的生产配置"，改动需经负责人评审，不走直推。
 #
-# ⚠️ 请确认 owner 句柄有效：本文件使用远端 org（https://github.com/gvray/gvray-admin）。
-#    若 `@gvray` 不是有效的用户或 team，GitHub 会忽略这些条目，规则静默失效。
+# owner 句柄：@YuanQiii（当前推送远端 https://github.com/YuanQiii/gravy_admin）。
+# 仓库转移或改名时须同步替换；句柄失效时 GitHub 会静默忽略规则，不会报错。
+# 注意：CODEOWNERS 只负责"自动请求评审"，是否强制要求评审取决于分支保护设置。
+
+/AGENTS.md              @YuanQiii
+/CONTEXT.md             @YuanQiii
+/docs/standards/        @YuanQiii
+/docs/project/          @YuanQiii
+/docs/engineering/      @YuanQiii
+/.github/workflows/     @YuanQiii
